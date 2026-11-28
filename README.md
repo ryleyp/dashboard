@@ -61,10 +61,20 @@ In the Crawler Menu, type your city and click **Find**. Weather comes from Open-
 Open it with the calendar button in the dashboard header, or go straight to `https://ryleyp.github.io/dashboard/planner/`. It puts every open Todoist task and your Google calendars on one Monday-to-Sunday grid so you can time-block your week:
 
 - **Today's non-negotiables:** star up to three tasks for today. Stars are kept per day on that device.
-- **Task dump:** type a task and it goes to Todoist through quick add, so `call dentist tomorrow 2pm #Personal p1` works.
-- **Today, Overdue, No date yet:** drag any task onto a time slot to block it, onto the all-day row to move it to that day, or tap it to pick a day, start time and length. Overdue tasks also get a **Today** button.
-- **Time blocks:** a blocked task gets that date, time and length in Todoist; repeating tasks keep their repeat rule. With **Settings → Also put each time block on my Google Calendar** on (the default), a matching busy event goes on your main calendar and moves when you move the block.
+- **Task dump:** type a task and it goes to Todoist through quick add, so `call dentist tomorrow 2pm p1` works. The **Add to** and day pickers fill in the project and date when the text doesn't say them; a `#project` or date typed in the text wins.
+- **Today's tasks:** what's due today, with anything you've already finished shown crossed out. Tap a filled checkbox to reopen a task.
+- **Meetings:** today's Google Calendar events in order, with a **Join** button for video calls.
+- **Overdue and Plan your week:** drag any task onto a time slot to block it, onto the all-day row to move it to that day, or tap it to pick a day, start time and length. Overdue tasks also get a **Today** button.
+- **Checkboxes on the calendar:** every Todoist block and all-day task chip has a checkbox, so you can complete it right from the grid. Finished blocks stay on the calendar crossed out.
+- **Calendar chips:** the row above the grid shows each Google calendar. Tap one to hide or show it.
+- **Two-way Google Calendar sync:** with **Settings → Also put each time block on my Google Calendar** on (the default), each block becomes a busy event on your main calendar, tagged with its Todoist task. Every refresh brings those events back in line with Todoist, whether you changed the task here or in Todoist itself: moved or resized tasks move their event, completed tasks keep their event with a ✓ in front, and unscheduled or deleted tasks have their event removed. Turn on **Also add tasks I give a time in Todoist itself** to give every timed Todoist task in the week an event, not only the ones you block here.
 - Each day header shows meeting time and blocked task time for that day.
+
+### Putting it in Notion
+
+In a Notion page, type `/embed`, paste `https://ryleyp.github.io/dashboard/planner/`, and stretch the block to full width and about 900 pixels tall. Inside Notion the planner hides the dashboard link and the clock to save room (add `?embed` to the address to get the same layout anywhere).
+
+Browsers keep an embedded page's storage separate from the same page opened in its own tab, so the first time you use it inside Notion you'll enter your Todoist token and connect Google once more. If Notion blocks the Google sign-in pop-up, use the planner in its own tab or the Notion desktop app instead.
 
 The planner reuses the Todoist token and Google client ID saved by the dashboard on the same device, so there is nothing new to enter. Google asks for one extra permission the first time you click **Connect Google**: it needs to create and edit events (the dashboard itself stays read-only). Tokens stay in the browser, like the rest of the dashboard. On a phone, tap a task to schedule it, since drag and drop needs a mouse.
 

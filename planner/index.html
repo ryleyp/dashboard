@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Timeblock</title>
 <meta name="description" content="Plan your week from Todoist and Google Calendar in one place.">
-<meta name="theme-color" content="#eef1f5" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#11151b" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#eef4f1" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#07140f" media="(prefers-color-scheme: dark)">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Timeblock">
 <link rel="icon" href="../icons/icon-192.png" type="image/png">
@@ -36,15 +36,30 @@
     <section class="card">
       <header class="card-h"><h2>Task dump</h2></header>
       <form id="dumpForm" class="dump" autocomplete="off">
-        <input id="dumpInput" type="text" placeholder="Call the dentist tomorrow 2pm #Personal" aria-label="New Todoist task">
-        <button type="submit" class="btn btn-accent">Add</button>
+        <div class="dump-row">
+          <input id="dumpInput" type="text" placeholder="Call the dentist 2pm p1" aria-label="New Todoist task">
+          <button type="submit" class="btn btn-accent">Add</button>
+        </div>
+        <div class="dump-row dump-opts">
+          <label>Add to <select id="dumpProject" aria-label="Todoist project"><option value="">Inbox</option></select></label>
+          <select id="dumpWhen" aria-label="When">
+            <option value="today">Today</option>
+            <option value="tomorrow">Tomorrow</option>
+            <option value="none">No date</option>
+          </select>
+        </div>
       </form>
-      <p class="hint">Goes straight to Todoist. Dates, times, #projects and p1–p4 work like Todoist quick add.</p>
+      <p class="hint">Goes straight to Todoist. Dates, times, #projects and p1–p4 in the text work like Todoist quick add and win over the pickers.</p>
     </section>
 
     <section class="card">
-      <header class="card-h"><h2>Today</h2><span class="pill" id="todayCount">0</span></header>
+      <header class="card-h"><h2>Today's tasks</h2><span class="pill" id="todayCount">0</span></header>
       <ul class="tasks" id="todayList"></ul>
+    </section>
+
+    <section class="card">
+      <header class="card-h"><h2>Meetings</h2><span class="pill" id="meetCount">0</span></header>
+      <ul class="tasks meets" id="meetList"></ul>
     </section>
 
     <section class="card card-warn" id="overdueCard">
@@ -54,8 +69,8 @@
     </section>
 
     <section class="card">
-      <header class="card-h"><h2>No date yet</h2><span class="pill" id="undatedCount">0</span></header>
-      <p class="hint">Drag onto a day or time to plan your week.</p>
+      <header class="card-h"><h2>Plan your week</h2><span class="pill" id="undatedCount">0</span></header>
+      <p class="hint">No date yet. Drag onto a day or a time slot, or tap to pick one.</p>
       <ul class="tasks" id="undatedList"></ul>
     </section>
   </aside>
@@ -70,11 +85,12 @@
       </div>
       <div class="nav">
         <span class="status" id="status"></span>
-        <a class="btn btn-ghost" href="../">Dashboard</a>
+        <a class="btn btn-ghost hide-embed" href="../">Dashboard</a>
         <button class="btn btn-ghost" id="refreshBtn">Refresh</button>
         <button class="btn btn-ghost" id="settingsBtn">Settings</button>
       </div>
     </header>
+    <div class="legend" id="legend" hidden></div>
     <div class="banner" id="banner" hidden></div>
     <nav class="daytabs" id="dayTabs" aria-label="Choose a day"></nav>
     <div class="week" id="week"></div>
@@ -125,7 +141,9 @@
     <section>
       <h3>Time blocks</h3>
       <label class="check"><input type="checkbox" id="mirrorToggle"> Also put each time block on my Google Calendar</label>
-      <p class="hint">Blocked tasks get a time and length in Todoist. With this on, a matching busy event is added to your main calendar and moved when you move the block.</p>
+      <p class="hint">Blocked tasks get a time and length in Todoist. With this on, a matching busy event goes on your main calendar and stays in sync both ways: move or resize the task here or in Todoist and the event follows, complete it and the event gets a ✓, unschedule or delete it and the event is removed.</p>
+      <label class="check"><input type="checkbox" id="mirrorAllToggle"> Also add tasks I give a time in Todoist itself</label>
+      <p class="hint">Off: only blocks you make in Timeblock go on Google Calendar. On: every Todoist task with a time this week gets an event too.</p>
       <div class="row">
         <label>Day starts <select id="hStart"></select></label>
         <label>Day ends <select id="hEnd"></select></label>

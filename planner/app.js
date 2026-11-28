@@ -14,7 +14,11 @@ const K = {
   todoist: "tb.todoistToken", gclient: "tb.googleClientId", gtoken: "tb.googleToken",
   hidden: "tb.hiddenCalendars", mirror: "tb.mirror", hours: "tb.hours", dur: "tb.durations",
   top3: (d) => "tb.top3." + d, skip: "tb.setupSkipped",
+  mirrorAll: "tb.mirrorAll", mirrored: "tb.mirroredIds", dumpProj: "tb.dumpProject", dumpWhen: "tb.dumpWhen",
 };
+// Embedded in a Notion page (or any iframe), or opened with ?embed: hide the dashboard link and tighten spacing.
+const EMBED = (() => { try { return window.top !== window.self || new URLSearchParams(location.search).has("embed"); } catch { return true; } })();
+if (EMBED) document.documentElement.classList.add("embed");
 const CFG = window.TIMEBLOCK_CONFIG || {};
 // The Dungeon dashboard (one folder up, same origin) already keeps the Todoist token
 // and Google client ID in "atlas.keys". Reuse them so nothing has to be entered twice.
@@ -43,7 +47,9 @@ const S = {
   durs: LS.get(K.dur, {}),
   weekOffset: 0,
   selDay: null,
-  tasks: [], projects: {}, cals: [], events: [],
+  mirrorAll: LS.get(K.mirrorAll, false),
+  mirrored: new Set(LS.get(K.mirrored, [])),
+  tasks: [], projects: {}, cals: [], events: [], completed: [],
   done: new Set(), pending: {},
   err: { todoist: null, google: null },
   loading: { todoist: false, google: false },
@@ -95,7 +101,8 @@ async function td(path, opts = {}) {
   catch { throw { code: "network", message: "Couldn't reach Todoist. Check your connection." }; }
   if (r.status === 401 || r.status === 403) throw { code: "auth", message: "Todoist didn't accept the API token. Paste a fresh one in Settings → Change keys." };
   if (r.status === 429) throw { code: "rate", message: "Todoist is rate limiting requests. Try again in a minute." };
-  if (!r.ok) throw { code: "http", message: `Todoist error ${r.status}.` };
+  if (r.status === 404) throw { code: "notfound", status: 404, message: "Todoist couldn't find that task." };
+  if (!r.ok) throw { code: "http", status: r.status, message: `Todoist error ${r.status}.` };
   return r.status === 204 ? null : r.json();
 }
 async function tdAll(path) {
@@ -119,16 +126,41 @@ async function loadTodoist() {
   if (!S.todoistToken) return;
   S.loading.todoist = true; renderStatus();
   try {
-    const [tasks, projects] = await Promise.all([tdAll("tasks"), tdAll("projects")]);
+    const [tasks, projects, completed] = await Promise.all([tdAll("tasks"), tdAll("projects"), loadCompleted().catch(() => null)]);
     S.tasks = tasks.filter((t) => !t.checked && !t.is_deleted);
     S.projects = Object.fromEntries(projects.map((p) => [p.id, p]));
+    if (completed) S.completed = completed;
     S.err.todoist = null; S.loaded.todoist = new Date();
+    scheduleReconcile();
     S.done = new Set([...S.done].filter((id) => S.tasks.some((t) => t.id === id)));
     for (const [id, p] of Object.entries(S.pending)) if (Date.now() - p.at > 8000) delete S.pending[id];
   } catch (e) { S.err.todoist = e; }
   S.loading.todoist = false;
   render();
 }
+
+// Tasks finished during the visible week (and today, if you're looking at another week), so they stay on the
+// calendar crossed out instead of vanishing.
+async function loadCompleted() {
+  const ws = weekStart();
+  const since = new Date(Math.min(ws.getTime(), startOfDay(new Date()).getTime()));
+  const until = new Date(Math.max(addDays(ws, 7).getTime(), addDays(startOfDay(new Date()), 1).getTime()));
+  const params = new URLSearchParams({ since: since.toISOString(), until: until.toISOString(), limit: "200" });
+  const out = []; let cursor = null, guard = 0;
+  do {
+    if (cursor) params.set("cursor", cursor);
+    const j = await td("tasks/completed/by_completion_date?" + params);
+    out.push(...(j?.items || []));
+    cursor = j?.next_cursor;
+  } while (cursor && ++guard < 10);
+  return out.map((t) => ({ ...t, _done: true, _key: `${t.id}@${t.completed_at || ""}` }));
+}
+function completedWhen(t) {
+  const raw = t.due?.datetime || t.due?.date;
+  if (raw && raw.length > 10) return { timed: true, start: new Date(raw), mins: taskDur(t) };
+  return null;
+}
+const completedOn = (t) => (t.completed_at ? dayKey(new Date(t.completed_at)) : "");
 
 // task timing
 function taskDur(t) {
@@ -186,9 +218,24 @@ async function completeTask(t) {
     loadTodoist();
   } catch (e) { S.done.delete(t.id); render(); toast(e.message || "Couldn't complete that task."); }
 }
-async function quickAdd(text) {
+async function reopenTask(t) {
+  if (t.due?.is_recurring || S.tasks.some((x) => x.id === t.id)) { toast("That's a repeating task, so reopen it in Todoist if you need to."); return; }
+  S.completed = S.completed.filter((x) => x._key !== t._key); render();
   try {
-    await td("tasks/quick", { json: { text } });
+    await td(`tasks/${encodeURIComponent(t.id)}/reopen`, { method: "POST" });
+    toast(`Reopened “${t.content}”`);
+    loadTodoist();
+  } catch (e) { loadTodoist(); toast(e.message || "Couldn't reopen that task."); }
+}
+// Quick add keeps Todoist's natural language ("tomorrow 2pm #Work p1"). The project and day pickers only fill in
+// what the text didn't say: a #project in the text wins over the picker, and a date in the text wins over "Today".
+async function quickAdd(text, projectId, when) {
+  try {
+    const t = await td("tasks/quick", { json: { text } });
+    const cmds = [];
+    if (t?.id && projectId && !/(^|\s)#\S/.test(text) && t.project_id !== projectId) cmds.push({ type: "item_move", uuid: crypto.randomUUID(), args: { id: t.id, project_id: projectId } });
+    if (t?.id && when && when !== "none" && !t.due) cmds.push({ type: "item_update", uuid: crypto.randomUUID(), args: { id: t.id, due: { string: when } } });
+    if (cmds.length) { try { await tdSync(cmds); } catch (e) { toast("Added, but " + (e.message || "the project or date didn't stick.")); loadTodoist(); return true; } }
     toast("Added to Todoist");
     loadTodoist();
     return true;
@@ -251,25 +298,103 @@ async function loadGoogle() {
     const auth = failed.find((r) => r.reason?.code === "auth");
     S.err.google = auth ? auth.reason : failed.length ? { code: "partial", message: `${failed.length} calendar${failed.length > 1 ? "s" : ""} couldn't load.` } : null;
     S.loaded.google = new Date();
+    scheduleReconcile();
   } catch (e) { S.err.google = e; if (e.code === "auth") S.events = []; }
   S.loading.google = false;
   render();
 }
-async function mirrorBlock(t, start, mins) {
-  const end = new Date(start.getTime() + mins * 60000);
-  const found = await g(`calendars/primary/events?privateExtendedProperty=${encodeURIComponent("todoistTaskId=" + t.id)}&maxResults=5`);
-  const body = {
-    summary: t.content,
-    description: "Time block from Todoist. Move it in Timeblock to keep both in step.",
-    start: { dateTime: start.toISOString() }, end: { dateTime: end.toISOString() },
-    extendedProperties: { private: { todoistTaskId: String(t.id) } },
-    reminders: { useDefault: false }, transparency: "opaque",
-  };
-  const existing = (found.items || []).find((e) => e.status !== "cancelled");
-  if (existing) await g(`calendars/primary/events/${encodeURIComponent(existing.id)}`, { method: "PATCH", json: body });
-  else await g("calendars/primary/events", { json: body });
-  loadGoogle();
+
+// ---------- two-way Google Calendar sync ----------
+// Each time block lives on your main Google calendar as an event tagged with the Todoist task ID. Whenever fresh
+// data arrives, the events are brought back in line with Todoist: moved or resized in Todoist → the event moves;
+// completed → the event stays (the time was spent) but gets a ✓; unscheduled or deleted → the event is removed.
+const mirrorLocks = new Map();
+function withMirrorLock(id, fn) {
+  const prev = mirrorLocks.get(id) || Promise.resolve();
+  const next = prev.catch(() => {}).then(fn);
+  mirrorLocks.set(id, next);
+  next.finally(() => { if (mirrorLocks.get(id) === next) mirrorLocks.delete(id); }).catch(() => {});
+  return next;
 }
+const mirrorBody = (t, start, mins, done) => ({
+  summary: (done ? "✓ " : "") + t.content,
+  description: `Time block from Todoist. Changes you make in Todoist or Timeblock sync here.\nhttps://app.todoist.com/app/task/${encodeURIComponent(t.id)}`,
+  start: { dateTime: start.toISOString() }, end: { dateTime: new Date(start.getTime() + mins * 60000).toISOString() },
+  extendedProperties: { private: { todoistTaskId: String(t.id) } },
+  reminders: { useDefault: false }, transparency: "opaque",
+});
+function rememberMirrored(id, on) {
+  on ? S.mirrored.add(String(id)) : S.mirrored.delete(String(id));
+  LS.set(K.mirrored, [...S.mirrored].slice(-500));
+}
+function mirrorBlock(t, start, mins, { reload = true } = {}) {
+  return withMirrorLock(String(t.id), async () => {
+    const found = await g(`calendars/primary/events?privateExtendedProperty=${encodeURIComponent("todoistTaskId=" + t.id)}&maxResults=5`);
+    const body = mirrorBody(t, start, mins, false);
+    const existing = (found.items || []).find((e) => e.status !== "cancelled");
+    if (existing) await g(`calendars/primary/events/${encodeURIComponent(existing.id)}`, { method: "PATCH", json: body });
+    else await g("calendars/primary/events", { json: body });
+    rememberMirrored(t.id, true);
+    if (reload) loadGoogle();
+  });
+}
+
+let reconcileTimer = null, reconciling = false;
+function scheduleReconcile() { clearTimeout(reconcileTimer); reconcileTimer = setTimeout(reconcileMirrors, 1200); }
+async function reconcileMirrors() {
+  if (!S.mirror || !gReady() || !S.todoistToken || !S.loaded.todoist || S.err.todoist || reconciling) return;
+  if (S.loading.todoist || S.loading.google) { scheduleReconcile(); return; }
+  reconciling = true;
+  let changed = 0;
+  try {
+    const ws = weekStart(), we = addDays(ws, 7);
+    const q = `timeMin=${encodeURIComponent(ws.toISOString())}&timeMax=${encodeURIComponent(we.toISOString())}&singleEvents=true&maxResults=250`;
+    const evs = ((await g(`calendars/primary/events?${q}`)).items || []).filter((e) => e.status !== "cancelled" && e.extendedProperties?.private?.todoistTaskId);
+    const open = new Map(S.tasks.map((t) => [String(t.id), t]));
+    const done = new Map(S.completed.map((t) => [String(t.id), t]));
+    const seen = new Set();
+    const ops = [];
+    for (const ev of evs) {
+      const id = String(ev.extendedProperties.private.todoistTaskId);
+      seen.add(id);
+      if (S.pending[id] || mirrorLocks.has(id)) continue;
+      const path = `calendars/primary/events/${encodeURIComponent(ev.id)}`;
+      const t = open.get(id);
+      if (t) {
+        const w = taskWhen(t);
+        if (!w || !w.timed) { ops.push(() => g(path, { method: "DELETE" }).then(() => rememberMirrored(id, false))); continue; }
+        const want = mirrorBody(t, w.start, w.mins, false);
+        if (new Date(ev.start?.dateTime).getTime() !== w.start.getTime() || new Date(ev.end?.dateTime).getTime() !== new Date(want.end.dateTime).getTime() || ev.summary !== want.summary)
+          ops.push(() => g(path, { method: "PATCH", json: { summary: want.summary, start: want.start, end: want.end } }));
+        continue;
+      }
+      let c = done.get(id);
+      if (!c) {
+        try {
+          const got = await td(`tasks/${encodeURIComponent(id)}`);
+          if (got?.is_deleted) { ops.push(() => g(path, { method: "DELETE" }).then(() => rememberMirrored(id, false))); continue; }
+          if (got?.checked) c = got; else continue;
+        } catch (e) {
+          if (e.code === "notfound") ops.push(() => g(path, { method: "DELETE" }).then(() => rememberMirrored(id, false)));
+          continue;
+        }
+      }
+      const summary = "✓ " + c.content;
+      if (ev.summary !== summary) ops.push(() => g(path, { method: "PATCH", json: { summary } }));
+    }
+    // Timed tasks this week with no event yet: ones you blocked here before (or every timed task, if that setting is on).
+    for (const t of S.tasks) {
+      const id = String(t.id); if (seen.has(id) || S.pending[id] || mirrorLocks.has(id)) continue;
+      const w = taskWhen(t); if (!w?.timed || w.start < ws || w.start >= we) continue;
+      if (S.mirrorAll || S.mirrored.has(id)) ops.push(() => mirrorBlock(t, w.start, w.mins, { reload: false }));
+    }
+    for (const op of ops.slice(0, 25)) { try { await op(); changed++; } catch {} }
+  } catch { /* the next refresh will try again */ }
+  reconciling = false;
+  if (changed) { setStatusNote(`Synced ${changed} block${changed === 1 ? "" : "s"} to Google Calendar`); loadGoogle(); }
+}
+let statusNote = "", statusNoteAt = 0;
+function setStatusNote(s) { statusNote = s; statusNoteAt = Date.now(); renderStatus(); }
 
 // ---------- top 3 ----------
 const top3 = () => LS.get(K.top3(todayKey()), []);
@@ -302,11 +427,23 @@ function taskRow(t, opts = {}) {
   wireDrag(li, t);
   return li;
 }
+function doneRow(t) {
+  const w = completedWhen(t);
+  const meta = [];
+  const pn = projName(t);
+  if (pn) meta.push(el("span", null, el("i", { class: "dot", style: `background:${projColor(t)}` }), pn));
+  if (w) meta.push(el("span", { text: fmtTime(w.start) }));
+  return el("li", { class: "task done" },
+    el("button", { class: "chk on", "aria-label": `Reopen ${t.content}`, title: "Mark not done", onclick: () => reopenTask(t) }),
+    el("div", null, el("div", { class: "t-title", text: t.content }), meta.length ? el("div", { class: "t-meta" }, meta) : null),
+    el("span"));
+}
 function fillList(id, items, countId, opts) {
   const ul = $(id); ul.replaceChildren();
-  $(countId).textContent = items.length;
-  if (!items.length) ul.append(el("li", { class: "empty-row", text: opts.empty }));
-  else items.forEach((t) => ul.append(taskRow(t, opts)));
+  const doneItems = opts.done || [];
+  $(countId).textContent = doneItems.length ? `${doneItems.length} done · ${items.length} left` : items.length;
+  if (!items.length && !doneItems.length) ul.append(el("li", { class: "empty-row", text: opts.empty }));
+  else { items.forEach((t) => ul.append(taskRow(t, opts))); doneItems.forEach((t) => ul.append(doneRow(t))); }
 }
 function sortTasks(a, b) {
   const wa = taskWhen(a), wb = taskWhen(b);
@@ -321,7 +458,8 @@ function renderSide() {
   const overdue = withWhen.filter(([, w]) => w && whenDay(w) < tk).map(([t]) => t).sort(sortTasks);
   const undated = withWhen.filter(([, w]) => !w).map(([t]) => t).sort((a, b) => b.priority - a.priority);
   const noTd = !S.todoistToken;
-  fillList("todayList", today, "todayCount", { empty: noTd ? "Connect Todoist to see tasks." : S.err.todoist ? S.err.todoist.message : "Nothing due today." });
+  const doneToday = S.completed.filter((t) => completedOn(t) === tk).sort((a, b) => String(a.completed_at).localeCompare(String(b.completed_at)));
+  fillList("todayList", today, "todayCount", { done: doneToday, empty: noTd ? "Connect Todoist to see tasks." : S.err.todoist ? S.err.todoist.message : "Nothing due today." });
   fillList("overdueList", overdue, "overdueCount", { empty: "Nothing overdue.", today: true, showDate: true });
   fillList("undatedList", undated, "undatedCount", { empty: "Every task has a date." });
   $("overdueCard").hidden = !overdue.length;
@@ -340,6 +478,51 @@ function renderSide() {
   const doneCount = list.filter((x) => x.done || S.done.has(x.id) || (!S.tasks.some((y) => y.id === x.id) && S.loaded.todoist)).length;
   $("top3Count").textContent = `${doneCount} / ${Math.max(3, list.length)}`;
   $("top3Hint").hidden = list.length >= 3;
+  renderMeetings();
+}
+function renderMeetings() {
+  const tk = todayKey(), now = Date.now();
+  const items = S.events.filter((e) => e.start?.dateTime && dayKey(new Date(e.start.dateTime)) === tk && !e.extendedProperties?.private?.todoistTaskId
+    && !(e.attendees || []).some((a) => a.self && a.responseStatus === "declined"))
+    .sort((a, b) => a.start.dateTime.localeCompare(b.start.dateTime));
+  const ul = $("meetList"); ul.replaceChildren();
+  $("meetCount").textContent = items.length;
+  if (!gReady()) ul.append(el("li", { class: "empty-row", text: "Connect Google Calendar to see today's meetings." }));
+  else if (!items.length) ul.append(el("li", { class: "empty-row", text: "No meetings today." }));
+  for (const e of items) {
+    const s = new Date(e.start.dateTime), en = new Date(e.end?.dateTime || e.start.dateTime);
+    const past = en.getTime() < now, live = s.getTime() <= now && !past;
+    const join = safeUrl(e.hangoutLink) || safeUrl(e.conferenceData?.entryPoints?.find((p) => p.entryPointType === "video")?.uri);
+    ul.append(el("li", { class: "meet" + (past ? " past" : "") + (live ? " live" : ""), style: `--c:${e._cal.backgroundColor || "#4073ff"}` },
+      el("span", { class: "m-time", text: fmtTime(s) }),
+      el("span", { class: "t-title", text: e.summary || "(busy)", onclick: (ev) => openEventPop(e, ev.currentTarget) }),
+      join && !past ? el("a", { class: "btn small" + (live ? " btn-accent" : ""), href: join, target: "_blank", rel: "noopener", text: "Join" }) : el("span")));
+  }
+}
+function renderLegend() {
+  const box = $("legend"); box.replaceChildren();
+  if (!gReady() || !S.cals.length) { box.hidden = true; return; }
+  box.hidden = false;
+  for (const c of S.cals) {
+    const on = calVisible(c);
+    box.append(el("button", { class: "legend-chip" + (on ? "" : " off"), "aria-pressed": on ? "true" : "false", title: on ? "Hide this calendar" : "Show this calendar",
+      onclick: () => setCalVisible(c, !on) }, el("i", { class: "dot", style: `background:${c.backgroundColor || "#888"}` }), (c.summaryOverride || c.summary || c.id)));
+  }
+  if (S.todoistToken) box.append(el("span", { class: "legend-chip static" }, el("i", { class: "dot ring" }), "Todoist blocks"));
+}
+function setCalVisible(c, on) {
+  const hidden = new Set(S.hidden || S.cals.filter(calHiddenByDefault).map((x) => x.id));
+  on ? hidden.delete(c.id) : hidden.add(c.id);
+  S.hidden = [...hidden]; LS.set(K.hidden, S.hidden); loadGoogle();
+}
+function renderDumpPickers() {
+  const ps = $("dumpProject"); if (!ps) return;
+  const cur = ps.value || LS.get(K.dumpProj, "");
+  const projs = Object.values(S.projects).filter((p) => !p.is_archived && !p.is_deleted)
+    .sort((a, b) => (b.inbox_project ? 1 : 0) - (a.inbox_project ? 1 : 0) || (a.child_order || 0) - (b.child_order || 0));
+  ps.replaceChildren(el("option", { value: "", text: "Inbox" }), ...projs.filter((p) => !p.inbox_project).map((p) => el("option", { value: p.id, selected: p.id === cur, text: p.name })));
+  if (cur && !projs.some((p) => p.id === cur)) ps.value = "";
+  const ws = $("dumpWhen"); if (!ws.dataset.ready) { ws.value = LS.get(K.dumpWhen, "today"); ws.dataset.ready = "1"; }
 }
 
 function renderClock() {
@@ -359,6 +542,7 @@ function renderClock() {
 function renderStatus() {
   const bits = [];
   if (S.loading.todoist || S.loading.google) bits.push("Syncing…");
+  else if (statusNote && Date.now() - statusNoteAt < 8000) bits.push(statusNote);
   else if (S.loaded.todoist || S.loaded.google) bits.push("Updated " + fmtTime(new Date(Math.max(S.loaded.todoist || 0, S.loaded.google || 0))));
   $("status").textContent = bits.join(" ");
 }
@@ -419,6 +603,17 @@ function renderWeek() {
       per[k].taskMins += w.mins; blockedIds.add(String(t.id));
     } else per[k].allday.push({ kind: "task", t });
   }
+  const openIds = new Set(S.tasks.map((t) => String(t.id)));
+  for (const t of S.completed) {
+    const w = completedWhen(t); if (!w) continue;
+    const k = dayKey(w.start); if (!per[k]) continue;
+    const twin = S.tasks.find((x) => String(x.id) === String(t.id));
+    if (twin && (twin.due?.datetime || twin.due?.date) === (t.due?.datetime || t.due?.date)) continue;
+    // A repeating task that's already moved on: show this occurrence as done where it was blocked.
+    const s = w.start.getHours() * 60 + w.start.getMinutes();
+    per[k].timed.push({ kind: "done", t, s, e: Math.min(s + w.mins, 24 * 60), start: w.start, mins: w.mins });
+    per[k].taskMins += w.mins; if (!openIds.has(String(t.id))) blockedIds.add(String(t.id));
+  }
   for (const ev of S.events) {
     const mirrorId = ev.extendedProperties?.private?.todoistTaskId;
     if (mirrorId && blockedIds.has(String(mirrorId))) continue;
@@ -456,7 +651,9 @@ function renderWeek() {
     shown.map((d) => { const k = dayKey(d);
       const cell = el("div", { class: "cell", "data-day": k },
         per[k].allday.map((it) => it.kind === "task"
-          ? (() => { const c = el("div", { class: "chip task-chip", style: `--c:${projColor(it.t)}`, draggable: "true", text: it.t.content, title: it.t.content, onclick: (e) => openTaskPop(it.t, e.currentTarget) }); wireDrag(c, it.t); return c; })()
+          ? (() => { const c = el("div", { class: "chip task-chip", style: `--c:${projColor(it.t)}`, draggable: "true", title: it.t.content, onclick: (e) => openTaskPop(it.t, e.currentTarget) },
+              el("button", { class: "chk mini", style: `--prio:${PRIO[it.t.priority] || projColor(it.t)}`, "aria-label": `Complete ${it.t.content}`, title: "Complete", onclick: (e) => { e.stopPropagation(); completeTask(it.t); } }),
+              el("span", { text: it.t.content })); wireDrag(c, it.t); return c; })()
           : el("div", { class: "chip", style: `--c:${it.color}`, text: it.ev.summary || "(busy)", title: it.ev.summary || "", onclick: (e) => openEventPop(it.ev, e.currentTarget) })));
       wireDayDrop(cell, k);
       return cell; }));
@@ -473,8 +670,17 @@ function renderWeek() {
       const style = `top:${top}px;height:${h}px;left:calc(${it.lane * w}% + 2px);width:calc(${w}% - 4px)`;
       if (it.kind === "task") {
         const b = el("div", { class: "blk task-blk" + (it.pending ? " pending" : ""), style: `${style};--c:${projColor(it.t)}`, draggable: "true", title: it.t.content, onclick: (ev) => openTaskPop(it.t, ev.currentTarget) },
-          el("div", { class: "b-title", text: it.t.content }), h > 30 ? el("div", { class: "b-time", text: `${fmtTime(it.start)} · ${fmtDur(it.mins)}` }) : null);
+          el("div", { class: "b-title" },
+            el("button", { class: "chk mini", style: PRIO[it.t.priority] ? `--prio:${PRIO[it.t.priority]}` : `--prio:${projColor(it.t)}`, "aria-label": `Complete ${it.t.content}`, title: "Complete", onclick: (ev) => { ev.stopPropagation(); completeTask(it.t); } }),
+            el("span", { text: it.t.content })),
+          h > 30 ? el("div", { class: "b-time", text: `${fmtTime(it.start)} · ${fmtDur(it.mins)}` }) : null);
         wireDrag(b, it.t); col.append(b);
+      } else if (it.kind === "done") {
+        col.append(el("div", { class: "blk task-blk done", style: `${style};--c:${projColor(it.t)}`, title: `${it.t.content} (done)` },
+          el("div", { class: "b-title" },
+            el("button", { class: "chk mini on", "aria-label": `Reopen ${it.t.content}`, title: "Mark not done", onclick: (ev) => { ev.stopPropagation(); reopenTask(it.t); } }),
+            el("span", { text: it.t.content })),
+          h > 30 ? el("div", { class: "b-time", text: `${fmtTime(it.start)} · ${fmtDur(it.mins)}` }) : null));
       } else {
         const st = new Date(it.ev.start.dateTime);
         col.append(el("div", { class: "blk" + (it.declined ? " declined" : ""), style: `${style};--c:${it.color}`, title: it.ev.summary || "", onclick: (ev) => openEventPop(it.ev, ev.currentTarget) },
@@ -496,7 +702,7 @@ function renderWeek() {
 }
 
 function render() {
-  renderClock(); renderStatus(); renderBanner(); renderSide(); renderWeek();
+  renderClock(); renderStatus(); renderBanner(); renderSide(); renderLegend(); renderDumpPickers(); renderWeek();
 }
 
 // ---------- drag and drop ----------
@@ -637,14 +843,11 @@ function openSettings() {
   if (!S.cals.length) list.append(el("p", { class: "hint", text: gReady() ? "No calendars found." : "Connect Google Calendar to choose calendars." }));
   for (const c of S.cals) {
     const id = "cal_" + c.id.replace(/[^a-z0-9]/gi, "_").slice(0, 60);
-    const cb = el("input", { type: "checkbox", id, checked: calVisible(c), onchange: () => {
-      const hidden = new Set(S.hidden || S.cals.filter(calHiddenByDefault).map((x) => x.id));
-      cb.checked ? hidden.delete(c.id) : hidden.add(c.id);
-      S.hidden = [...hidden]; LS.set(K.hidden, S.hidden); loadGoogle();
-    } });
+    const cb = el("input", { type: "checkbox", id, checked: calVisible(c), onchange: () => setCalVisible(c, cb.checked) });
     list.append(el("label", { class: "check", for: id }, cb, el("i", { class: "dot", style: `background:${c.backgroundColor || "#888"}` }), (c.summaryOverride || c.summary || c.id) + (c.primary ? " (main)" : "")));
   }
   $("mirrorToggle").checked = !!S.mirror;
+  $("mirrorAllToggle").checked = !!S.mirrorAll; $("mirrorAllToggle").disabled = !S.mirror;
   const hs = $("hStart"), he = $("hEnd");
   hs.replaceChildren(...[...Array(13)].map((_, h) => el("option", { value: h, selected: h === S.hours.start, text: fmtHour(h) })));
   he.replaceChildren(...[...Array(12)].map((_, i) => { const h = 13 + i; return el("option", { value: h, selected: h === S.hours.end, text: h === 24 ? "Midnight" : fmtHour(h) }); }));
@@ -654,7 +857,8 @@ function openSettings() {
   $("signOut").textContent = "Forget everything on this device";
   $("settings").showModal();
 }
-$("mirrorToggle").addEventListener("change", (e) => { S.mirror = e.target.checked; LS.set(K.mirror, S.mirror); });
+$("mirrorToggle").addEventListener("change", (e) => { S.mirror = e.target.checked; LS.set(K.mirror, S.mirror); $("mirrorAllToggle").disabled = !S.mirror; scheduleReconcile(); });
+$("mirrorAllToggle").addEventListener("change", (e) => { S.mirrorAll = e.target.checked; LS.set(K.mirrorAll, S.mirrorAll); scheduleReconcile(); });
 $("hStart").addEventListener("change", (e) => { S.hours.start = +e.target.value; LS.set(K.hours, S.hours); S.scrolled = false; render(); });
 $("hEnd").addEventListener("change", (e) => { S.hours.end = +e.target.value; LS.set(K.hours, S.hours); render(); });
 $("gConnect").addEventListener("click", () => { $("settings").close(); gConnect(); });
@@ -668,16 +872,18 @@ $("signOut").addEventListener("click", () => {
 });
 
 // ---------- wiring ----------
-$("prevWeek").addEventListener("click", () => { S.weekOffset--; render(); loadGoogle(); });
-$("nextWeek").addEventListener("click", () => { S.weekOffset++; render(); loadGoogle(); });
-$("thisWeek").addEventListener("click", () => { S.weekOffset = 0; S.selDay = todayKey(); S.scrolled = false; render(); loadGoogle(); });
+$("prevWeek").addEventListener("click", () => { S.weekOffset--; render(); loadGoogle(); reloadCompleted(); });
+$("nextWeek").addEventListener("click", () => { S.weekOffset++; render(); loadGoogle(); reloadCompleted(); });
+$("thisWeek").addEventListener("click", () => { S.weekOffset = 0; S.selDay = todayKey(); S.scrolled = false; render(); loadGoogle(); reloadCompleted(); });
 $("refreshBtn").addEventListener("click", refreshAll);
 $("settingsBtn").addEventListener("click", openSettings);
 $("dumpForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   const i = $("dumpInput"), v = i.value.trim(); if (!v) return;
   if (!S.todoistToken) { openSetup(); return; }
-  i.disabled = true; const ok = await quickAdd(v); i.disabled = false;
+  const proj = $("dumpProject").value, when = $("dumpWhen").value;
+  LS.set(K.dumpProj, proj); LS.set(K.dumpWhen, when);
+  i.disabled = true; const ok = await quickAdd(v, proj, when); i.disabled = false;
   if (ok) i.value = ""; i.focus();
 });
 // sidebar lists accept drops too (drop on "No date" isn't supported by the API without clearing the date, so we only allow the grid)
@@ -685,6 +891,10 @@ let lastNarrow = isNarrow();
 window.addEventListener("resize", () => { const n = isNarrow(); if (n !== lastNarrow) { lastNarrow = n; renderWeek(); } });
 
 function refreshAll() { loadTodoist(); loadGoogle(); }
+async function reloadCompleted() {
+  if (!S.todoistToken) return;
+  try { S.completed = await loadCompleted(); render(); scheduleReconcile(); } catch {}
+}
 let lastRefresh = Date.now();
 document.addEventListener("visibilitychange", () => { if (!document.hidden && Date.now() - lastRefresh > 60000) { lastRefresh = Date.now(); refreshAll(); } });
 setInterval(() => { renderClock(); if (!document.hidden && Date.now() - lastRefresh > 5 * 60000) { lastRefresh = Date.now(); refreshAll(); } }, 15000);
