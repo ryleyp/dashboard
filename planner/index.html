@@ -11,6 +11,9 @@
 <meta name="apple-mobile-web-app-title" content="Timeblock">
 <link rel="icon" href="../icons/icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="../icons/apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
@@ -86,8 +89,8 @@
       <div class="nav">
         <span class="status" id="status"></span>
         <a class="btn btn-ghost hide-embed" href="../">Dashboard</a>
-        <button class="btn btn-ghost" id="refreshBtn">Refresh</button>
-        <button class="btn btn-ghost" id="settingsBtn">Settings</button>
+        <button class="btn btn-ghost" id="refreshBtn" aria-label="Refresh"><span class="ico" aria-hidden="true">↻</span><span class="lbl">Refresh</span></button>
+        <button class="btn btn-ghost" id="settingsBtn" aria-label="Settings"><span class="ico" aria-hidden="true">⚙</span><span class="lbl">Settings</span></button>
       </div>
     </header>
     <div class="legend" id="legend" hidden></div>
@@ -154,6 +157,7 @@
       <h3>Connections</h3>
       <div class="row wrap">
         <button type="button" class="btn" id="gConnect">Connect Google</button>
+        <a class="btn hide-embed" href="../">Open dashboard</a>
         <button type="button" class="btn" id="editKeys">Change keys</button>
         <button type="button" class="btn btn-danger" id="signOut">Forget everything on this device</button>
       </div>
@@ -161,6 +165,11 @@
     </section>
   </form>
 </dialog>
+
+<nav class="mtabs" aria-label="Switch view">
+  <button type="button" data-view="cal" aria-pressed="true"><span aria-hidden="true">▦</span>Calendar</button>
+  <button type="button" data-view="tasks" aria-pressed="false"><span aria-hidden="true">✓</span>Tasks <b class="badge" id="tasksBadge" hidden>0</b></button>
+</nav>
 
 <div class="pop" id="pop" hidden></div>
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>

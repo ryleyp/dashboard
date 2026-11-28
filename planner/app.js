@@ -463,6 +463,7 @@ function renderSide() {
   fillList("overdueList", overdue, "overdueCount", { empty: "Nothing overdue.", today: true, showDate: true });
   fillList("undatedList", undated, "undatedCount", { empty: "Every task has a date." });
   $("overdueCard").hidden = !overdue.length;
+  const badge = $("tasksBadge"); if (badge) { badge.textContent = today.length + overdue.length; badge.hidden = !(today.length + overdue.length); }
 
   const list = top3();
   const ol = $("top3List"); ol.replaceChildren();
@@ -561,6 +562,8 @@ function renderBanner() {
 
 // ---------- rendering: week grid ----------
 const isNarrow = () => window.matchMedia("(max-width: 900px)").matches;
+// Phones show one day, tablets three, anything wider the whole week.
+const visibleDays = () => (window.matchMedia("(max-width: 600px)").matches ? 1 : isNarrow() ? 3 : 7);
 function layoutLanes(items) {
   items.sort((a, b) => a.s - b.s || b.e - a.e);
   let cluster = [], clusterEnd = -1;
@@ -579,7 +582,10 @@ function renderWeek() {
   const days = [...Array(7)].map((_, i) => addDays(ws, i));
   const tk = todayKey();
   if (S.selDay == null || !days.some((d) => dayKey(d) === S.selDay)) S.selDay = days.some((d) => dayKey(d) === tk) ? tk : dayKey(days[0]);
-  const shown = isNarrow() ? days.filter((d) => dayKey(d) === S.selDay) : days;
+  const n = visibleDays(), si = days.findIndex((d) => dayKey(d) === S.selDay);
+  const from = n === 7 ? 0 : Math.max(0, Math.min(si, 7 - n));
+  const shown = days.slice(from, from + n);
+  const shownKeys = new Set(shown.map(dayKey));
   const { start: H0, end: H1 } = S.hours;
   const PX = 52;
 
@@ -588,7 +594,7 @@ function renderWeek() {
   $("weekLabel").textContent = S.weekOffset === 0 ? "This week" : `${ws.toLocaleDateString([], { month: "short", day: "numeric" })} – ${we.toLocaleDateString([], { month: ws.getMonth() === we.getMonth() ? undefined : "short", day: "numeric" })}`;
 
   // day tabs (narrow)
-  const tabs = $("dayTabs"); tabs.replaceChildren(...days.map((d) => el("button", { class: dayKey(d) === S.selDay ? "on" : "", onclick: () => { S.selDay = dayKey(d); renderWeek(); } },
+  const tabs = $("dayTabs"); tabs.replaceChildren(...days.map((d) => el("button", { class: (dayKey(d) === S.selDay ? "on" : shownKeys.has(dayKey(d)) && n > 1 ? "in" : "") + (dayKey(d) === tk ? " is-today" : ""), "aria-pressed": dayKey(d) === S.selDay ? "true" : "false", onclick: () => { S.selDay = dayKey(d); renderWeek(); } },
     el("small", { text: d.toLocaleDateString([], { weekday: "short" }) }), String(d.getDate()))));
 
   // gather items per day
@@ -692,6 +698,7 @@ function renderWeek() {
       if (m >= H0 * 60 && m <= H1 * 60) col.append(el("div", { class: "now", style: `top:${((m - H0 * 60) / 60) * PX}px` }));
     }
     wireSlotDrop(col, k);
+    col.addEventListener("click", (e) => { if (e.target === col) openSlotPop(k, slotFromEvent(col, e, true), e); });
     return col;
   });
   const body = el("div", { class: "wk-row wk-body" }, hours, cols);
@@ -715,9 +722,9 @@ function wireDrag(node, t) {
   });
   node.addEventListener("dragend", () => { node.classList.remove("dragging"); dragTask = null; document.querySelectorAll(".ghost").forEach((g) => g.remove()); document.querySelectorAll(".over").forEach((c) => c.classList.remove("over")); });
 }
-function slotFromEvent(col, e) {
-  const PX = 52, r = col.getBoundingClientRect();
-  const mins = S.hours.start * 60 + Math.round(((e.clientY - r.top) / PX) * 60 / 15) * 15;
+function slotFromEvent(col, e, floor) {
+  const PX = 52, r = col.getBoundingClientRect(), q = ((e.clientY - r.top) / PX) * 60 / (floor ? 30 : 15);
+  const mins = S.hours.start * 60 + (floor ? Math.floor(q) * 30 : Math.round(q) * 15);
   return Math.max(S.hours.start * 60, Math.min(mins, S.hours.end * 60 - 15));
 }
 function wireSlotDrop(col, k) {
@@ -792,6 +799,34 @@ function openTaskPop(t, anchor) {
   );
   placePop(anchor);
 }
+// Tap (or click) an empty spot on the calendar to block a task there. This is the main way to plan on a phone,
+// where drag and drop isn't available.
+function openSlotPop(k, mins, e) {
+  const start = parseDay(k); start.setMinutes(mins);
+  const tk = todayKey();
+  const cands = liveTasks().filter((t) => { const w = taskWhen(t); return !w || !w.timed; })
+    .map((t) => { const w = taskWhen(t); const d = w ? whenDay(w) : null; return { t, rank: d === k ? 0 : d && d < tk ? 1 : d === tk ? 2 : !d ? 3 : 4 }; })
+    .sort((a, b) => a.rank - b.rank || b.t.priority - a.t.priority).slice(0, 12);
+  const durSel = el("select", { "aria-label": "Length" }, [15, 30, 45, 60, 90, 120, 180].map((m) => el("option", { value: m, selected: m === 60, text: fmtDur(m) })));
+  const input = el("input", { type: "text", placeholder: "Or type a new task", "aria-label": "New task for this time" });
+  const label = ["Today's, overdue, no date", "Overdue", "Today", "No date", "Later this week"];
+  fillPop(
+    el("h3", { text: `${parseDay(k).toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" })}, ${fmtTime(start)}` }),
+    el("label", { class: "inline" }, "Block for", durSel),
+    cands.length ? el("ul", { class: "pick" }, cands.map(({ t, rank }) => el("li", null,
+      el("button", { type: "button", onclick: () => { closePop(); scheduleTask(t, start, +durSel.value); } },
+        el("i", { class: "dot", style: `background:${projColor(t)}` }), el("span", { text: t.content }), el("small", { text: rank === 0 ? "this day" : label[rank] }))))) : el("p", { class: "hint", text: "No unscheduled tasks. Add one below." }),
+    el("form", { class: "dump-row", onsubmit: async (ev) => {
+      ev.preventDefault(); const v = input.value.trim(); if (!v || !S.todoistToken) return;
+      input.disabled = true;
+      try { const t = await td("tasks/quick", { json: { text: v } }); closePop(); if (t?.id) { S.tasks.push(t); scheduleTask(t, start, +durSel.value); } }
+      catch (err) { input.disabled = false; toast(err.message || "Couldn't add that task."); }
+    } }, input, el("button", { class: "btn btn-accent", type: "submit", text: "Add" })),
+  );
+  const a = el("span", { style: `position:fixed;left:${e.clientX}px;top:${e.clientY}px;width:1px;height:1px` });
+  document.body.append(a); placePop(a); a.remove();
+}
+
 function openEventPop(ev, anchor) {
   const allDay = !!ev.start?.date;
   const when = allDay
@@ -887,8 +922,34 @@ $("dumpForm").addEventListener("submit", async (e) => {
   if (ok) i.value = ""; i.focus();
 });
 // sidebar lists accept drops too (drop on "No date" isn't supported by the API without clearing the date, so we only allow the grid)
-let lastNarrow = isNarrow();
-window.addEventListener("resize", () => { const n = isNarrow(); if (n !== lastNarrow) { lastNarrow = n; renderWeek(); } });
+let lastDays = visibleDays();
+window.addEventListener("resize", () => { const n = visibleDays(); if (n !== lastDays) { lastDays = n; renderWeek(); } });
+
+// Phone: swipe the calendar left or right to change day (crossing into the next or previous week as needed).
+function shiftDay(delta) {
+  const d = addDays(parseDay(S.selDay || todayKey()), delta);
+  const ws = weekStart();
+  if (d < ws || d >= addDays(ws, 7)) { S.weekOffset += delta > 0 ? 1 : -1; S.selDay = dayKey(d); render(); loadGoogle(); reloadCompleted(); }
+  else { S.selDay = dayKey(d); renderWeek(); }
+}
+let touch = null;
+$("week").addEventListener("touchstart", (e) => { if (e.touches.length === 1) touch = { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now() }; }, { passive: true });
+$("week").addEventListener("touchend", (e) => {
+  if (!touch || visibleDays() === 7) return;
+  const dx = e.changedTouches[0].clientX - touch.x, dy = e.changedTouches[0].clientY - touch.y;
+  if (Math.abs(dx) > 60 && Math.abs(dy) < 45 && Date.now() - touch.t < 600) shiftDay(dx < 0 ? 1 : -1);
+  touch = null;
+}, { passive: true });
+
+// Phone: bottom tabs switch between the calendar and the task lists.
+function setView(v) {
+  document.body.dataset.view = v; LS.set("tb.view", v);
+  document.querySelectorAll(".mtabs button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.view === v ? "true" : "false"));
+  window.scrollTo(0, 0);
+}
+document.querySelectorAll(".mtabs button").forEach((b) => b.addEventListener("click", () => setView(b.dataset.view)));
+setView(LS.get("tb.view", "cal"));
+if ("serviceWorker" in navigator && !EMBED) navigator.serviceWorker.register("../sw.js", { scope: "../" }).catch(() => {});
 
 function refreshAll() { loadTodoist(); loadGoogle(); }
 async function reloadCompleted() {

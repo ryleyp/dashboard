@@ -76,7 +76,15 @@ In a Notion page, type `/embed`, paste `https://ryleyp.github.io/dashboard/plann
 
 Browsers keep an embedded page's storage separate from the same page opened in its own tab, so the first time you use it inside Notion you'll enter your Todoist token and connect Google once more. If Notion blocks the Google sign-in pop-up, use the planner in its own tab or the Notion desktop app instead.
 
-The planner reuses the Todoist token and Google client ID saved by the dashboard on the same device, so there is nothing new to enter. Google asks for one extra permission the first time you click **Connect Google**: it needs to create and edit events (the dashboard itself stays read-only). Tokens stay in the browser, like the rest of the dashboard. On a phone, tap a task to schedule it, since drag and drop needs a mouse.
+The planner reuses the Todoist token and Google client ID saved by the dashboard on the same device, so there is nothing new to enter. Google asks for one extra permission the first time you click **Connect Google**: it needs to create and edit events (the dashboard itself stays read-only). Tokens stay in the browser, like the rest of the dashboard.
+
+### On Your Phone and Tablet
+
+- **Phones** show one day at a time. Swipe left or right on the calendar (or tap the day strip) to change days. The bar at the bottom switches between **Calendar** and **Tasks**, and the Tasks button shows how many tasks are due today or overdue.
+- **Tablets** show three days at a time, with the same bottom bar.
+- **Computers** show the whole week with the task lists beside it.
+- **Tap any empty time slot** to block a task there: pick from today's, overdue and undated tasks, or type a new one. This works on a computer too, and it's the easiest way to plan on a phone, where drag and drop isn't available.
+- To get an app icon, open `https://ryleyp.github.io/dashboard/planner/` and use **Share → Add to Home Screen** (iPhone) or **Install app** (Android). It opens straight to the planner.
 
 ## Appearance and settings export
 
@@ -107,7 +115,7 @@ Then open `http://localhost:8080/`. Remember to add that origin to your Google O
 - `atlas.css` is the styling: a dark dungeon theme by default, with a lighter surface theme when your device prefers light mode.
 - `atlas.js` holds UI logic and API calls.
 - `dashboard-data.js` handles settings exports, completion-history pagination, and XP ledger accounting.
-- `planner/` is the week planner (`index.html`, `style.css`, `app.js`, `config.js`).
+- `planner/` is the week planner (`index.html`, `style.css`, `app.js`, `config.js`, `manifest.webmanifest`).
 - `manifest.webmanifest` and `sw.js` make it installable as a home-screen app.
 - `icons/` holds the app icons.
 

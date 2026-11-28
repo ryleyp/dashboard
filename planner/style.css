@@ -239,6 +239,9 @@ input[type=text], input[type=password], select {
 .pop .grid3 { display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: 6px; }
 .pop .grid3 label { display: grid; gap: 2px; font-size: 11px; color: var(--muted); }
 .pop .actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.pop > * { min-width: 0; }
+.pop .dump-row input { min-width: 0; width: 100%; }
+.ico { display: none; }
 .pop .desc { font-size: 12px; color: var(--muted); max-height: 100px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 .settings { border: 1px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--ink); padding: 0; width: min(520px, calc(100vw - 32px)); box-shadow: var(--shadow); }
@@ -265,14 +268,65 @@ input[type=text], input[type=password], select {
 .step h2 { font: 700 18px var(--f-display); text-transform: none; letter-spacing: 0; color: var(--ink); }
 .step p { margin: 0; }
 
-/* ---------- Narrow screens ---------- */
+/* Tap-a-slot picker */
+.pop label.inline { display: flex; gap: 8px; align-items: center; font-size: 12px; color: var(--muted); }
+.pick { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; max-height: 240px; overflow-y: auto; }
+.pick button { width: 100%; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 6px; align-items: center; text-align: left;
+  background: none; border: 0; border-radius: 8px; padding: 9px 8px; cursor: pointer; min-height: 40px; }
+.pick button:hover, .pick button:focus-visible { background: var(--surface-2); }
+.pick span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pick small { color: var(--muted); font-size: 11px; }
+.col { cursor: cell; }
+
+/* Bottom tabs (phones and tablets only) */
+.mtabs { display: none; }
+.badge { font: 600 10px var(--f-mono); background: var(--now); color: #fff; border-radius: 99px; padding: 1px 6px; margin-left: 2px; }
+
+/* ---------- Tablets and phones ---------- */
 @media (max-width: 900px) {
-  .app { grid-template-columns: minmax(0, 1fr); }
-  .main { order: -1; }
+  .app { grid-template-columns: minmax(0, 1fr); padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px)); }
+  body[data-view="cal"] .side { display: none; }
+  body[data-view="tasks"] .main { display: none; }
   .daytabs { display: flex; }
-  .week { --cols: 1; }
-  .wk-scroll { max-height: 70vh; }
+  .daytabs button.in { background: color-mix(in srgb, var(--accent) 14%, var(--surface)); border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+  .daytabs button.on { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+  .daytabs button.is-today:not(.on) { color: var(--link); font-weight: 700; }
+  .wk-scroll { max-height: none; height: calc(100dvh - 250px - env(safe-area-inset-bottom, 0px)); min-height: 320px; }
   .tasks { max-height: none; }
   .flip span { font-size: 28px; min-width: 52px; }
+  .status { display: none; }
+  .topbar { flex-wrap: nowrap; }
+  .topbar h1 { font-size: 18px; margin-left: 4px; white-space: nowrap; }
+  .topbar .nav:last-child .btn { padding: 7px 8px; }
+  .legend { margin-inline: -2px; }
+  .mtabs {
+    display: grid; grid-template-columns: 1fr 1fr; position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
+    background: var(--surface); border-top: 1px solid var(--line); box-shadow: 0 -4px 16px rgba(1, 51, 36, .06);
+    padding: 6px max(12px, env(safe-area-inset-left, 0px)) calc(6px + env(safe-area-inset-bottom, 0px));
+  }
+  .mtabs button { background: none; border: 0; border-radius: 10px; padding: 8px 0; font-weight: 600; color: var(--muted); cursor: pointer; display: flex; gap: 6px; align-items: center; justify-content: center; min-height: 44px; }
+  .mtabs button[aria-pressed="true"] { color: var(--ink); background: color-mix(in srgb, var(--accent) 16%, transparent); }
+  .toast { bottom: calc(84px + env(safe-area-inset-bottom, 0px)); }
+  .embed .mtabs { position: sticky; }
+  /* Bigger touch targets */
+  .chk { width: 22px; height: 22px; }
+  .chk.mini { width: 16px; height: 16px; }
+  .star { font-size: 20px; padding: 4px; }
+  .task { padding: 8px 4px; }
+  .btn { min-height: 38px; }
+  .btn.small { min-height: 30px; }
+  input[type=text], input[type=password], select { font-size: 16px; } /* stops iOS zooming in on focus */
+  .dump-opts select { font-size: 14px; }
 }
+@media (max-width: 600px) {
+  .topbar .nav:last-child { gap: 0; }
+  .topbar a.btn.hide-embed { display: none; }
+  .topbar .lbl { display: none; }
+  .topbar .ico { display: inline; font-size: 18px; line-height: 1; }
+  .topbar h1 { font-size: 17px; }
+  .nav { flex-wrap: nowrap; }
+  .clock { padding-top: 0; }
+}
+/* Short landscape phones: let the page scroll instead of squeezing the grid */
+@media (max-height: 500px) and (max-width: 900px) { .wk-scroll { height: auto; max-height: none; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
