@@ -14,8 +14,8 @@
   --warn: #8a4fb8;
   --warn-soft: #f1e4fb;
   --ok: #4a86c9;
-  /* the pastel set used for card labels and little accents: blues and purples */
-  --p-pink: #e3d9fb; --p-butter: #d3e4fb; --p-mint: #d9d8fa; --p-sky: #cfeaf8; --p-peach: #ecd6f8; --p-lilac: #dcdcfb;
+  /* the pastel set used for card labels and little accents: purples, blues and butter yellow */
+  --p-pink: #e3d9fb; --p-butter: #fdedb3; --p-mint: #cde0fb; --p-sky: #c6e6f8; --p-peach: #ecd6f8; --p-lilac: #d5e3fc;
   --shadow: 0 1px 2px rgba(70, 65, 140, .06), 0 10px 26px rgba(70, 65, 140, .11);
   --f-display: "Fraunces", "Georgia", serif;
   --f-body: "Nunito", system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -28,7 +28,7 @@
     --bg: #191a2c; --surface: #222338; --surface-2: #2a2b45; --ink: #ecebfb; --muted: #aaa9cf;
     --line: #3b3c5e; --line-soft: #30314e; --accent: #b9b4f5; --accent-ink: #25215a; --now: #c996ff; --link: #c0bcfa;
     --warn: #d3a8f5; --warn-soft: #35294a; --ok: #9cc7f2;
-    --p-pink: #40366a; --p-butter: #2c3f63; --p-mint: #3a3a6e; --p-sky: #27475c; --p-peach: #4a3463; --p-lilac: #363a66;
+    --p-pink: #40366a; --p-butter: #574b27; --p-mint: #2a3f68; --p-sky: #25485e; --p-peach: #4a3463; --p-lilac: #2c3d66;
     --shadow: 0 1px 2px rgba(0,0,0,.3), 0 10px 26px rgba(0,0,0,.35);
     color-scheme: dark;
   }
@@ -338,7 +338,7 @@ input[type=text], input[type=password], select {
 body { font-size: 14.5px; }
 h1, .clock-day, .pop h3, .wk-head .dnum, .top3 li::before, .flip span { font-family: var(--f-display); }
 .topbar h1 { font-style: italic; font-weight: 600; }
-.topbar h1::before { content: "✿ "; color: var(--accent); font-style: normal; }
+.topbar h1::before { content: "✿ "; color: #f2c94c; font-style: normal; }
 .btn { border-radius: 99px; padding-inline: 14px; }
 .btn.icon { padding-inline: 10px; }
 input[type=text], input[type=password], select { border-radius: 12px; }
@@ -349,7 +349,7 @@ input[type=text], input[type=password], select { border-radius: 12px; }
 .side .card:nth-of-type(4) { --tint: var(--p-mint); }
 .side .card:nth-of-type(5) { --tint: var(--p-sky); }
 .side .card:nth-of-type(6) { --tint: var(--p-peach); }
-.side .card:nth-of-type(7) { --tint: var(--p-lilac); }
+.side .card:nth-of-type(7) { --tint: var(--p-butter); }
 .card-h h2 {
   background: var(--tint, var(--p-pink)); color: var(--ink); border-radius: 99px; padding: 4px 12px;
   font: italic 600 14px var(--f-display); text-transform: none; letter-spacing: 0;
@@ -366,14 +366,14 @@ input[type=text], input[type=password], select { border-radius: 12px; }
 .clock-day { font-style: italic; font-weight: 600; }
 .chk { border-width: 2px; }
 .chk.on { background: var(--accent); border-color: var(--accent); }
-.star.on { color: #8f7cf0; }
+.star.on { color: #f0bd3a; }
 .legend-chip { border-color: transparent; background: var(--surface); box-shadow: 0 1px 0 var(--line); }
 .daytabs button { border-radius: 14px; }
 .daytabs button.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
-.daytabs button.in { background: var(--p-pink); border-color: transparent; }
+.daytabs button.in { background: var(--p-mint); border-color: transparent; }
 .wk-head .dname { font-weight: 700; }
-.wk-allday { background: color-mix(in srgb, var(--p-butter) 22%, var(--surface)); }
-.col.today { background-color: color-mix(in srgb, var(--p-pink) 22%, transparent); }
+.wk-allday { background: color-mix(in srgb, var(--p-butter) 30%, var(--surface)); }
+.col.today { background-color: color-mix(in srgb, var(--p-mint) 26%, transparent); }
 .blk, .chip { border-radius: 10px; border-left-color: color-mix(in srgb, var(--c) 55%, var(--surface)); background: color-mix(in srgb, var(--c) 26%, var(--surface)); }
 .blk.task-blk, .chip.task-chip { background: var(--surface); border-color: color-mix(in srgb, var(--c) 60%, var(--surface)); }
 .ghost { border-radius: 10px; color: var(--link); }
@@ -382,3 +382,4 @@ input[type=text], input[type=password], select { border-radius: 12px; }
 .badge { background: var(--now); }
 .toast { border-radius: 99px; background: var(--ink); padding-inline: 18px; }
 .setup h1 { font-style: italic; }
+.flip { background-color: var(--p-butter); }
