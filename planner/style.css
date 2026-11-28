@@ -1,22 +1,22 @@
 /* Layout: a day rail (clock, top 3, task lists) beside a Monday–Sunday time grid. */
 :root {
-  --bg: #fdf5f3;            /* blush cream */
-  --surface: #fffdfc;
-  --surface-2: #fcf0f2;
-  --ink: #4a3745;           /* soft plum, the main text color */
-  --muted: #7d6577;
-  --line: #f0d9df;
-  --line-soft: #f8e8ec;
-  --accent: #f6aec6;        /* bubblegum pink: buttons, today, focus */
-  --accent-ink: #5c2740;
-  --now: #ec6a86;           /* the "now" line */
-  --link: #b24d78;
-  --warn: #b8683a;
-  --warn-soft: #ffeede;
-  --ok: #4f9c80;
-  /* the pastel set used for card labels and little accents */
-  --p-pink: #fbd5e0; --p-butter: #fdecb8; --p-mint: #cfeedd; --p-sky: #d2e6fa; --p-peach: #ffdcc6; --p-lilac: #e5d8f8;
-  --shadow: 0 1px 2px rgba(120, 70, 95, .06), 0 10px 26px rgba(120, 70, 95, .10);
+  --bg: #f4f3fd;            /* lavender mist */
+  --surface: #fdfdff;
+  --surface-2: #efeffb;
+  --ink: #36335c;           /* soft indigo, the main text color */
+  --muted: #696790;
+  --line: #dcdbf3;
+  --line-soft: #e9e8f8;
+  --accent: #b9b4f5;        /* periwinkle: buttons, today, focus */
+  --accent-ink: #2d2863;
+  --now: #a55fe0;           /* the "now" line, a brighter orchid */
+  --link: #5b55c4;
+  --warn: #8a4fb8;
+  --warn-soft: #f1e4fb;
+  --ok: #4a86c9;
+  /* the pastel set used for card labels and little accents: blues and purples */
+  --p-pink: #e3d9fb; --p-butter: #d3e4fb; --p-mint: #d9d8fa; --p-sky: #cfeaf8; --p-peach: #ecd6f8; --p-lilac: #dcdcfb;
+  --shadow: 0 1px 2px rgba(70, 65, 140, .06), 0 10px 26px rgba(70, 65, 140, .11);
   --f-display: "Fraunces", "Georgia", serif;
   --f-body: "Nunito", system-ui, -apple-system, "Segoe UI", sans-serif;
   --f-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
@@ -25,10 +25,10 @@
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #211922; --surface: #2b212c; --surface-2: #342835; --ink: #f7eaf0; --muted: #bfa8b9;
-    --line: #47374a; --line-soft: #3a2c3c; --accent: #f6aec6; --accent-ink: #4d1f35; --now: #ff8fa6; --link: #f6aec6;
-    --warn: #f3b48a; --warn-soft: #3d2c26; --ok: #9bdcc0;
-    --p-pink: #5a3447; --p-butter: #57492a; --p-mint: #2c4a3e; --p-sky: #2d4259; --p-peach: #5a3d2e; --p-lilac: #43375c;
+    --bg: #191a2c; --surface: #222338; --surface-2: #2a2b45; --ink: #ecebfb; --muted: #aaa9cf;
+    --line: #3b3c5e; --line-soft: #30314e; --accent: #b9b4f5; --accent-ink: #25215a; --now: #c996ff; --link: #c0bcfa;
+    --warn: #d3a8f5; --warn-soft: #35294a; --ok: #9cc7f2;
+    --p-pink: #40366a; --p-butter: #2c3f63; --p-mint: #3a3a6e; --p-sky: #27475c; --p-peach: #4a3463; --p-lilac: #363a66;
     --shadow: 0 1px 2px rgba(0,0,0,.3), 0 10px 26px rgba(0,0,0,.35);
     color-scheme: dark;
   }
@@ -304,7 +304,7 @@ input[type=text], input[type=password], select {
   .legend { margin-inline: -2px; }
   .mtabs {
     display: grid; grid-template-columns: 1fr 1fr; position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
-    background: var(--surface); border-top: 1px solid var(--line); box-shadow: 0 -4px 16px rgba(120, 70, 95, .08);
+    background: var(--surface); border-top: 1px solid var(--line); box-shadow: 0 -4px 16px rgba(70, 65, 140, .08);
     padding: 6px max(12px, env(safe-area-inset-left, 0px)) calc(6px + env(safe-area-inset-bottom, 0px));
   }
   .mtabs button { background: none; border: 0; border-radius: 10px; padding: 8px 0; font-weight: 600; color: var(--muted); cursor: pointer; display: flex; gap: 6px; align-items: center; justify-content: center; min-height: 44px; }
@@ -366,7 +366,7 @@ input[type=text], input[type=password], select { border-radius: 12px; }
 .clock-day { font-style: italic; font-weight: 600; }
 .chk { border-width: 2px; }
 .chk.on { background: var(--accent); border-color: var(--accent); }
-.star.on { color: #f2b63c; }
+.star.on { color: #8f7cf0; }
 .legend-chip { border-color: transparent; background: var(--surface); box-shadow: 0 1px 0 var(--line); }
 .daytabs button { border-radius: 14px; }
 .daytabs button.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
