@@ -50,6 +50,7 @@ const S = {
   mirrorAll: LS.get(K.mirrorAll, false),
   mirrored: new Set(LS.get(K.mirrored, [])),
   tasks: [], projects: {}, cals: [], events: [], completed: [],
+  monthCursor: null, mEvents: [], mKey: "",
   done: new Set(), pending: {},
   err: { todoist: null, google: null },
   loading: { todoist: false, google: false },
@@ -85,6 +86,8 @@ const fmtHour = (h) => new Date(2000, 0, 1, h).toLocaleTimeString([], { hour: "n
 const fmtDur = (m) => (m >= 60 ? `${Math.floor(m / 60)}h${m % 60 ? " " + (m % 60) + "m" : ""}` : `${m}m`);
 const safeUrl = (u) => (typeof u === "string" && u.startsWith("https://") ? u : null);
 const weekStart = () => addDays(mondayOf(new Date()), S.weekOffset * 7);
+// The month shown in the mini month and Month view. It follows the visible week (by its Thursday) until you page it yourself.
+const monthStart = () => { const d = S.monthCursor || addDays(weekStart(), 3); return new Date(d.getFullYear(), d.getMonth(), 1); };
 const todayKey = () => dayKey(new Date());
 
 function toast(msg, ms = 3200) {
@@ -143,8 +146,9 @@ async function loadTodoist() {
 // calendar crossed out instead of vanishing.
 async function loadCompleted() {
   const ws = weekStart();
-  const since = new Date(Math.min(ws.getTime(), startOfDay(new Date()).getTime()));
-  const until = new Date(Math.max(addDays(ws, 7).getTime(), addDays(startOfDay(new Date()), 1).getTime()));
+  const mc = monthStart(), me = new Date(mc.getFullYear(), mc.getMonth() + 1, 1);
+  const since = new Date(Math.min(ws.getTime(), startOfDay(new Date()).getTime(), mc.getTime()));
+  const until = new Date(Math.max(addDays(ws, 7).getTime(), addDays(startOfDay(new Date()), 1).getTime(), me.getTime()));
   const params = new URLSearchParams({ since: since.toISOString(), until: until.toISOString(), limit: "200" });
   const out = []; let cursor = null, guard = 0;
   do {
@@ -160,6 +164,7 @@ function completedWhen(t) {
   if (raw && raw.length > 10) return { timed: true, start: new Date(raw), mins: taskDur(t) };
   return null;
 }
+const isSpecialDone = (t) => isSpecial(t) || S.tasks.some((x) => x.id === t.id && isSpecial(x));
 const completedOn = (t) => (t.completed_at ? dayKey(new Date(t.completed_at)) : "");
 
 // task timing
@@ -180,7 +185,12 @@ function taskWhen(t) {
 const whenDay = (w) => (w.timed ? dayKey(w.start) : w.day);
 const projColor = (t) => PROJECT_COLORS[S.projects[t.project_id]?.color] || "#808080";
 const projName = (t) => S.projects[t.project_id]?.name || "";
-const liveTasks = () => S.tasks.filter((t) => !S.done.has(t.id));
+// Monthly goals and habits live in Todoist as labelled tasks, so they sync everywhere. They get their own
+// panels in the Month view and stay out of the day lists and the time grid.
+const GOAL = "monthly-goal", HABIT = "habit";
+const hasLabel = (t, l) => Array.isArray(t.labels) && t.labels.includes(l);
+const isSpecial = (t) => hasLabel(t, GOAL) || hasLabel(t, HABIT);
+const liveTasks = () => S.tasks.filter((t) => !S.done.has(t.id) && !isSpecial(t));
 
 async function scheduleTask(t, start, mins) {
   const prev = S.pending[t.id];
@@ -214,8 +224,8 @@ async function completeTask(t) {
   S.done.add(t.id); markTop3Done(t.id); render();
   try {
     await td(`tasks/${encodeURIComponent(t.id)}/close`, { method: "POST" });
-    toast(t.due?.is_recurring ? `Done. “${t.content}” moves to its next date.` : `Completed “${t.content}”`);
-    loadTodoist();
+    toast(hasLabel(t, HABIT) ? `Nice. “${t.content}” is checked off for today.` : t.due?.is_recurring ? `Done. “${t.content}” moves to its next date.` : `Completed “${t.content}”`);
+    await loadTodoist(); S.done.delete(t.id); render();
   } catch (e) { S.done.delete(t.id); render(); toast(e.message || "Couldn't complete that task."); }
 }
 async function reopenTask(t) {
@@ -299,9 +309,24 @@ async function loadGoogle() {
     S.err.google = auth ? auth.reason : failed.length ? { code: "partial", message: `${failed.length} calendar${failed.length > 1 ? "s" : ""} couldn't load.` } : null;
     S.loaded.google = new Date();
     scheduleReconcile();
+    loadMonth(true);
   } catch (e) { S.err.google = e; if (e.code === "auth") S.events = []; }
   S.loading.google = false;
   render();
+}
+
+// Events for the six-week block around the month on show, for the mini month and the Month view.
+const monthGridStart = () => mondayOf(monthStart());
+async function loadMonth(force) {
+  if (!gReady() || !S.cals.length) return;
+  const gs = monthGridStart(), ge = addDays(gs, 42), key = dayKey(gs);
+  if (!force && key === S.mKey) return;
+  S.mKey = key;
+  const q = `timeMin=${encodeURIComponent(gs.toISOString())}&timeMax=${encodeURIComponent(ge.toISOString())}&singleEvents=true&orderBy=startTime&maxResults=500`;
+  const results = await Promise.allSettled(S.cals.filter(calVisible).map((c) => g(`calendars/${encodeURIComponent(c.id)}/events?${q}`).then((j) => (j.items || []).map((e) => ({ ...e, _cal: c })))));
+  if (key !== S.mKey) return;
+  S.mEvents = results.flatMap((r) => (r.status === "fulfilled" ? r.value : [])).filter((e) => e.status !== "cancelled" && !e.extendedProperties?.private?.todoistTaskId);
+  renderMonth();
 }
 
 // ---------- two-way Google Calendar sync ----------
@@ -458,7 +483,7 @@ function renderSide() {
   const overdue = withWhen.filter(([, w]) => w && whenDay(w) < tk).map(([t]) => t).sort(sortTasks);
   const undated = withWhen.filter(([, w]) => !w).map(([t]) => t).sort((a, b) => b.priority - a.priority);
   const noTd = !S.todoistToken;
-  const doneToday = S.completed.filter((t) => completedOn(t) === tk).sort((a, b) => String(a.completed_at).localeCompare(String(b.completed_at)));
+  const doneToday = S.completed.filter((t) => completedOn(t) === tk && !isSpecialDone(t)).sort((a, b) => String(a.completed_at).localeCompare(String(b.completed_at)));
   fillList("todayList", today, "todayCount", { done: doneToday, empty: noTd ? "Connect Todoist to see tasks." : S.err.todoist ? S.err.todoist.message : "Nothing due today." });
   fillList("overdueList", overdue, "overdueCount", { empty: "Nothing overdue.", today: true, showDate: true });
   fillList("undatedList", undated, "undatedCount", { empty: "Every task has a date." });
@@ -596,7 +621,7 @@ function renderWeek() {
 
   // label
   const we = addDays(ws, 6);
-  $("weekLabel").textContent = S.weekOffset === 0 ? "This week" : `${ws.toLocaleDateString([], { month: "short", day: "numeric" })} – ${we.toLocaleDateString([], { month: ws.getMonth() === we.getMonth() ? undefined : "short", day: "numeric" })}`;
+  if (!inMonthView()) $("weekLabel").textContent = S.weekOffset === 0 ? "This week" : `${ws.toLocaleDateString([], { month: "short", day: "numeric" })} – ${we.toLocaleDateString([], { month: ws.getMonth() === we.getMonth() ? undefined : "short", day: "numeric" })}`;
 
   // day tabs (narrow)
   const tabs = $("dayTabs"); tabs.replaceChildren(...days.map((d) => el("button", { class: (dayKey(d) === S.selDay ? "on" : shownKeys.has(dayKey(d)) && n > 1 ? "in" : "") + (dayKey(d) === tk ? " is-today" : ""), "aria-pressed": dayKey(d) === S.selDay ? "true" : "false", onclick: () => { S.selDay = dayKey(d); renderWeek(); } },
@@ -616,6 +641,7 @@ function renderWeek() {
   }
   const openIds = new Set(S.tasks.map((t) => String(t.id)));
   for (const t of S.completed) {
+    if (isSpecialDone(t)) continue;
     const w = completedWhen(t); if (!w) continue;
     const k = dayKey(w.start); if (!per[k]) continue;
     const twin = S.tasks.find((x) => String(x.id) === String(t.id));
@@ -714,7 +740,109 @@ function renderWeek() {
 }
 
 function render() {
-  renderClock(); renderStatus(); renderBanner(); renderSide(); renderLegend(); renderDumpPickers(); renderWeek();
+  renderClock(); renderStatus(); renderBanner(); renderSide(); renderLegend(); renderDumpPickers(); renderWeek(); renderMonth();
+}
+
+// ---------- month view, goals and habits (the month and the week, side by side) ----------
+const inMonthView = () => document.body.dataset.view === "month";
+function gotoDay(k, openWeek) {
+  const d = parseDay(k);
+  S.weekOffset = Math.round((mondayOf(d) - mondayOf(new Date())) / (7 * 864e5));
+  S.selDay = k; S.scrolled = false;
+  if (openWeek) { S.monthCursor = null; setView("cal"); }
+  render(); loadGoogle(); reloadCompleted();
+}
+function monthData() {
+  const per = {};
+  const add = (k, it) => (per[k] = per[k] || []).push(it);
+  for (const ev of S.mEvents) {
+    const color = ev._cal.backgroundColor || "#82b2c0";
+    if (ev.start?.date) { let d = parseDay(ev.start.date); const end = parseDay(ev.end?.date || ev.start.date); let n = 0; do { add(dayKey(d), { kind: "event", ev, color, sort: "0", title: ev.summary || "(busy)" }); d = addDays(d, 1); } while (d < end && ++n < 42); }
+    else if (ev.start?.dateTime) { const st = new Date(ev.start.dateTime); add(dayKey(st), { kind: "event", ev, color, sort: "1" + fmtLocal(st), time: fmtTime(st), title: ev.summary || "(busy)" }); }
+  }
+  for (const t of liveTasks()) {
+    const w = taskWhen(t); if (!w) continue;
+    add(whenDay(w), { kind: "task", t, color: projColor(t), sort: w.timed ? "1" + fmtLocal(w.start) : "2", time: w.timed ? fmtTime(w.start) : "", title: t.content });
+  }
+  for (const k in per) per[k].sort((a, b) => a.sort.localeCompare(b.sort));
+  return per;
+}
+function monthCells(per, mini) {
+  const ms = monthStart(), gs = monthGridStart(), tk = todayKey(), ws = dayKey(weekStart()), we = dayKey(addDays(weekStart(), 6));
+  const weeks = dayKey(addDays(gs, 35)) > dayKey(new Date(ms.getFullYear(), ms.getMonth() + 1, 0)) ? 5 : 6;
+  return [...Array(weeks * 7)].map((_, i) => {
+    const d = addDays(gs, i), k = dayKey(d), items = per[k] || [];
+    const cls = "mcell" + (d.getMonth() !== ms.getMonth() ? " out" : "") + (k === tk ? " today" : "") + (k >= ws && k <= we ? " inweek" : "") + (k === S.selDay ? " sel" : "");
+    const label = `${d.toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" })}, ${items.length} item${items.length === 1 ? "" : "s"}`;
+    const dots = el("span", { class: "mdots" }, items.slice(0, 4).map((it) => el("i", { class: it.kind === "task" ? "ring" : "", style: `--c:${it.color}` })));
+    if (mini) return el("button", { type: "button", class: cls, "aria-label": label, onclick: () => gotoDay(k, true) }, el("b", { text: d.getDate() }), dots);
+    return el("div", { class: cls, "data-day": k, role: "button", tabindex: "0", "aria-label": label,
+      onclick: () => (isNarrow() ? ((S.selDay = k), renderMonth()) : gotoDay(k, true)),
+      onkeydown: (e) => { if (e.key === "Enter") gotoDay(k, true); } },
+      el("b", { text: d.getDate() }), dots,
+      el("div", { class: "mitems" }, items.slice(0, 3).map((it) => el("div", { class: "mitem" + (it.kind === "task" ? " task" : ""), style: `--c:${it.color}`, title: it.title, text: (it.time ? it.time.replace(":00", "").replace(" ", "").toLowerCase() + " " : "") + it.title })),
+        items.length > 3 ? el("div", { class: "mmore", text: `+${items.length - 3} more` }) : null));
+  });
+}
+function renderMonth() {
+  const ms = monthStart(), per = monthData();
+  const name = ms.toLocaleDateString([], { month: "long", year: "numeric" });
+  const dow = () => [...Array(7)].map((_, i) => el("span", { class: "mdow", text: addDays(mondayOf(new Date()), i).toLocaleDateString([], { weekday: "narrow" }) }));
+  $("miniLabel").textContent = name;
+  $("miniGrid").replaceChildren(...dow(), ...monthCells(per, true));
+  const mv = $("monthView"); mv.hidden = !inMonthView(); $("weekWrap").hidden = inMonthView();
+  if (!inMonthView()) return;
+  $("weekLabel").textContent = name;
+  const grid = $("monthGrid"); grid.replaceChildren(...dow(), ...monthCells(per, false));
+  grid.querySelectorAll(".mcell").forEach((c) => wireDayDrop(c, c.dataset.day));
+  // Phone: the tapped day's agenda sits under the month.
+  const k = S.selDay || todayKey(), items = per[k] || [];
+  $("agendaTitle").textContent = parseDay(k).toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" });
+  $("agendaList").replaceChildren(...(items.length ? items.map((it) => el("li", { class: "meet", style: `--c:${it.color}` },
+    el("span", { class: "m-time", text: it.time || "all day" }),
+    el("span", { class: "t-title", text: it.title, onclick: (e) => (it.kind === "task" ? openTaskPop(it.t, e.currentTarget) : openEventPop(it.ev, e.currentTarget)) }), el("span")))
+    : [el("li", { class: "empty-row", text: "Nothing planned." })]));
+  $("agendaOpen").onclick = () => gotoDay(k, true);
+  renderGoals(ms); renderHabits(ms);
+}
+function renderGoals(ms) {
+  const mk = dayKey(ms).slice(0, 7);
+  const open = S.tasks.filter((t) => hasLabel(t, GOAL) && !S.done.has(t.id) && (!t.due?.date || t.due.date.slice(0, 7) === mk));
+  const done = S.completed.filter((t) => hasLabel(t, GOAL) && completedOn(t).slice(0, 7) === mk);
+  $("goalCount").textContent = `${done.length} / ${open.length + done.length}`;
+  const ul = $("goalList"); ul.replaceChildren();
+  for (const t of open) ul.append(el("li", { class: "task" }, el("button", { class: "chk", "aria-label": `Complete ${t.content}`, onclick: () => completeTask(t) }), el("div", { class: "t-title", text: t.content, onclick: (e) => openTaskPop(t, e.currentTarget) }), el("span")));
+  for (const t of done) ul.append(el("li", { class: "task done" }, el("button", { class: "chk on", "aria-label": `Reopen ${t.content}`, onclick: () => reopenTask(t) }), el("div", { class: "t-title", text: t.content }), el("span")));
+  if (!open.length && !done.length) ul.append(el("li", { class: "empty-row", text: S.todoistToken ? "What would make this month a good one?" : "Connect Todoist to set goals." }));
+}
+function renderHabits(ms) {
+  const habits = S.tasks.filter((t) => hasLabel(t, HABIT)), tk = todayKey();
+  const days = new Date(ms.getFullYear(), ms.getMonth() + 1, 0).getDate(), mk = dayKey(ms).slice(0, 7);
+  const box = $("habitGrid"); box.replaceChildren(); box.style.setProperty("--days", days);
+  if (!habits.length) { box.append(el("p", { class: "empty-row", text: S.todoistToken ? "Add a daily habit to start a tracker." : "Connect Todoist to track habits." })); return; }
+  box.append(el("div", { class: "hrow hhead" }, el("span"), [...Array(days)].map((_, i) => el("span", { class: `${mk}-${pad(i + 1)}` === tk ? "tdy" : "", text: i + 1 }))));
+  for (const t of habits) {
+    const hit = new Set(S.completed.filter((c) => c.id === t.id).map(completedOn));
+    if (S.done.has(t.id)) hit.add(tk);
+    const dueToday = (t.due?.date || "").slice(0, 10) <= tk;
+    box.append(el("div", { class: "hrow" }, el("span", { class: "hname", title: t.content, text: t.content, onclick: (e) => openTaskPop(t, e.currentTarget) }),
+      [...Array(days)].map((_, i) => { const k = `${mk}-${pad(i + 1)}`, on = hit.has(k);
+        return k === tk && !on && dueToday
+          ? el("button", { type: "button", class: "hcell tdy", "aria-label": `Mark ${t.content} done today`, title: "Mark done today", onclick: () => completeTask(t) })
+          : el("span", { class: "hcell" + (on ? " on" : "") + (k === tk ? " tdy" : "") + (k > tk ? " future" : ""), title: on ? "Done" : "" }); })));
+  }
+  const cur = box.querySelector(".hhead .tdy");
+  if (cur) box.scrollLeft = Math.max(0, cur.getBoundingClientRect().left - box.getBoundingClientRect().left + box.scrollLeft - box.clientWidth + 70);
+}
+async function addSpecial(kind, text) {
+  if (!S.todoistToken) { openSetup(); return false; }
+  const ms = monthStart();
+  const body = kind === GOAL ? { content: text, labels: [GOAL], due_date: dayKey(new Date(ms.getFullYear(), ms.getMonth() + 1, 0)) } : { content: text, labels: [HABIT], due_string: "every day" };
+  try { await td("tasks", { json: body }); toast(kind === GOAL ? "Goal added" : "Habit added"); await loadTodoist(); return true; }
+  catch (e) { toast(e.message || "Couldn't add that."); return false; }
+}
+for (const [form, input, kind] of [["goalForm", "goalInput", GOAL], ["habitForm", "habitInput", HABIT]]) {
+  $(form).addEventListener("submit", async (e) => { e.preventDefault(); const i = $(input), v = i.value.trim(); if (!v) return; i.disabled = true; const ok = await addSpecial(kind, v); i.disabled = false; if (ok) i.value = ""; });
 }
 
 // ---------- drag and drop ----------
@@ -804,8 +932,9 @@ document.addEventListener("keydown", (e) => {
   if (k === "n") { e.preventDefault(); if (document.body.dataset.view === "cal" && isNarrow()) setView("tasks"); $("dumpInput").focus(); }
   else if (k === "t") $("thisWeek").click();
   else if (k === "r") refreshAll();
-  else if (e.key === "ArrowLeft") (visibleDays() === 7 ? $("prevWeek").click() : shiftDay(-1));
-  else if (e.key === "ArrowRight") (visibleDays() === 7 ? $("nextWeek").click() : shiftDay(1));
+  else if (k === "m") setView(inMonth() ? "cal" : "month");
+  else if (e.key === "ArrowLeft") (visibleDays() === 7 || inMonth() ? $("prevWeek").click() : shiftDay(-1));
+  else if (e.key === "ArrowRight") (visibleDays() === 7 || inMonth() ? $("nextWeek").click() : shiftDay(1));
 });
 document.addEventListener("pointerdown", (e) => { const p = $("pop"); if (!p.hidden && !p.contains(e.target)) closePop(); });
 
@@ -950,9 +1079,13 @@ $("signOut").addEventListener("click", () => {
 });
 
 // ---------- wiring ----------
-$("prevWeek").addEventListener("click", () => { S.weekOffset--; render(); loadGoogle(); reloadCompleted(); });
-$("nextWeek").addEventListener("click", () => { S.weekOffset++; render(); loadGoogle(); reloadCompleted(); });
-$("thisWeek").addEventListener("click", () => { S.weekOffset = 0; S.selDay = todayKey(); S.scrolled = false; render(); loadGoogle(); reloadCompleted(); });
+const inMonth = () => document.body.dataset.view === "month";
+function shiftMonth(delta) { const m = monthStart(); S.monthCursor = new Date(m.getFullYear(), m.getMonth() + delta, 1); render(); loadMonth(); reloadCompleted(); }
+$("prevWeek").addEventListener("click", () => { if (inMonth()) return shiftMonth(-1); S.weekOffset--; S.monthCursor = null; render(); loadGoogle(); reloadCompleted(); });
+$("nextWeek").addEventListener("click", () => { if (inMonth()) return shiftMonth(1); S.weekOffset++; S.monthCursor = null; render(); loadGoogle(); reloadCompleted(); });
+$("thisWeek").addEventListener("click", () => { S.weekOffset = 0; S.monthCursor = null; S.selDay = todayKey(); S.scrolled = false; render(); loadGoogle(); reloadCompleted(); });
+$("miniPrev").addEventListener("click", () => shiftMonth(-1));
+$("miniNext").addEventListener("click", () => shiftMonth(1));
 $("refreshBtn").addEventListener("click", refreshAll);
 $("settingsBtn").addEventListener("click", openSettings);
 $("dumpForm").addEventListener("submit", async (e) => {
@@ -972,13 +1105,13 @@ window.addEventListener("resize", () => { const n = visibleDays(); if (n !== las
 function shiftDay(delta) {
   const d = addDays(parseDay(S.selDay || todayKey()), delta);
   const ws = weekStart();
-  if (d < ws || d >= addDays(ws, 7)) { S.weekOffset += delta > 0 ? 1 : -1; S.selDay = dayKey(d); render(); loadGoogle(); reloadCompleted(); }
+  if (d < ws || d >= addDays(ws, 7)) { S.weekOffset += delta > 0 ? 1 : -1; S.monthCursor = null; S.selDay = dayKey(d); render(); loadGoogle(); reloadCompleted(); }
   else { S.selDay = dayKey(d); renderWeek(); }
 }
 let touch = null;
 $("week").addEventListener("touchstart", (e) => { if (e.touches.length === 1) touch = { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now() }; }, { passive: true });
 $("week").addEventListener("touchend", (e) => {
-  if (!touch || visibleDays() === 7) return;
+  if (!touch || visibleDays() === 7 || inMonth()) return;
   const dx = e.changedTouches[0].clientX - touch.x, dy = e.changedTouches[0].clientY - touch.y;
   if (Math.abs(dx) > 60 && Math.abs(dy) < 45 && Date.now() - touch.t < 600) shiftDay(dx < 0 ? 1 : -1);
   touch = null;
@@ -987,10 +1120,12 @@ $("week").addEventListener("touchend", (e) => {
 // Phone: bottom tabs switch between the calendar and the task lists.
 function setView(v) {
   document.body.dataset.view = v; LS.set("tb.view", v);
-  document.querySelectorAll(".mtabs button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.view === v ? "true" : "false"));
+  document.querySelectorAll(".mtabs button, .seg button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.view === v || (b.closest(".seg") && b.dataset.view === "cal" && v === "tasks") ? "true" : "false"));
   window.scrollTo(0, 0);
+  if (v === "month") loadMonth();
+  renderWeek(); renderMonth();
 }
-document.querySelectorAll(".mtabs button").forEach((b) => b.addEventListener("click", () => setView(b.dataset.view)));
+document.querySelectorAll(".mtabs button, .seg button").forEach((b) => b.addEventListener("click", () => setView(b.dataset.view)));
 setView(LS.get("tb.view", "cal"));
 if ("serviceWorker" in navigator && !EMBED) navigator.serviceWorker.register("../sw.js", { scope: "../" }).catch(() => {});
 

@@ -73,6 +73,17 @@ Open it with the calendar button in the dashboard header, or go straight to `htt
 - **Two-way Google Calendar sync:** with **Settings → Also put each time block on my Google Calendar** on (the default), each block becomes a busy event on your main calendar, tagged with its Todoist task. Every refresh brings those events back in line with Todoist, whether you changed the task here or in Todoist itself: moved or resized tasks move their event, completed tasks keep their event with a ✓ in front, and unscheduled or deleted tasks have their event removed. Turn on **Also add tasks I give a time in Todoist itself** to give every timed Todoist task in the week an event, not only the ones you block here.
 - Each day header shows meeting time and blocked task time for that day.
 
+### Month and Week Together
+
+Inspired by paper planners that keep the month in view while you plan the week:
+
+- **Mini month:** on a computer, a small month sits above your task lists with the week you're viewing highlighted. Dots mark days with events (filled) and tasks (outlined). Click any day to jump to that week.
+- **Month view:** switch with the **Week / Month** toggle (or the **Month** tab on a phone, or press **M**). Each day shows its first few events and tasks. Click a day to open it in the week view, or drag a task onto a day to move it there. On a phone, tapping a day shows its agenda under the calendar.
+- **This month's goals:** a short checklist for the month. Each goal is a Todoist task with the label `monthly-goal`, due on the last day of the month.
+- **Habit tracker:** one row per habit and one box per day of the month. Each habit is a repeating daily Todoist task with the label `habit`; tap today's box (or complete it in Todoist) to fill it in.
+
+Goals and habits stay out of the daily lists and the time grid so they don't crowd your day. Because they live in Todoist, they show up on every device.
+
 ### Putting it in Notion
 
 In a Notion page, type `/embed`, paste `https://ryleyp.github.io/dashboard/planner/`, and stretch the block to full width and about 900 pixels tall. Inside Notion the planner hides the dashboard link and the clock to save room (add `?embed` to the address to get the same layout anywhere).
