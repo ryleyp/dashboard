@@ -1,32 +1,35 @@
 /* Layout: a day rail (clock, top 3, task lists) beside a Monday–Sunday time grid. */
 :root {
-  --bg: #eef4f1;
-  --surface: #ffffff;
-  --surface-2: #f4f8f6;
-  --ink: #013324;           /* deep green, the main text color */
-  --muted: #4f6b61;
-  --line: #d3e0da;
-  --line-soft: #e5eeea;
-  --accent: #18af7c;        /* brand green: buttons, today, focus */
-  --accent-ink: #013324;
-  --now: #e2483d;           /* the red "now" line, like a paper planner */
-  --link: #0b7d57;
-  --warn: #b5590f;
-  --warn-soft: #fbeee2;
-  --ok: #1f7a4d;
-  --shadow: 0 1px 2px rgba(22, 32, 44, .06), 0 8px 24px rgba(22, 32, 44, .08);
-  --f-display: "Bricolage Grotesque", "Inter", system-ui, sans-serif;
-  --f-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  /* "In the Sunshine" pastel palette: #F0E2C3 sand, #DCECE9 mist, #F2EAE0 cream, #F6C7B3 peach, #C3DEDD seafoam, #82B2C0 dusty blue */
+  --bg: #f7f1e9;            /* a lighter cream */
+  --surface: #fffdfa;
+  --surface-2: #f2eae0;     /* cream */
+  --ink: #2f4a52;           /* deep dusty teal, the main text color */
+  --muted: #5d767e;
+  --line: #e4dccd;
+  --line-soft: #efe8dc;
+  --accent: #82b2c0;        /* dusty blue: buttons, today, focus */
+  --accent-ink: #14323b;
+  --now: #e88a6b;           /* the "now" line, a deeper peach */
+  --link: #35748a;
+  --warn: #b0603d;
+  --warn-soft: #fbe7dd;
+  --ok: #4f8f8a;
+  --p-pink: #f6c7b3; --p-butter: #f0e2c3; --p-mint: #dcece9; --p-sky: #c3dedd; --p-peach: #f6c7b3; --p-lilac: #c3dedd;
+  --shadow: 0 1px 2px rgba(70, 90, 95, .06), 0 10px 26px rgba(70, 90, 95, .11);
+  --f-display: "Fraunces", "Georgia", serif;
+  --f-body: "Nunito", system-ui, -apple-system, "Segoe UI", sans-serif;
   --f-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
   --hour: 52px;
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #07140f; --surface: #0e1f18; --surface-2: #13271f; --ink: #e3f1eb; --muted: #8fb0a3;
-    --line: #234036; --line-soft: #1a3129; --accent: #2cc890; --accent-ink: #013324; --now: #ff6f5e; --link: #2cc890;
-    --warn: #f0a35a; --warn-soft: #2e2218; --ok: #5fcf95;
-    --shadow: 0 1px 2px rgba(0,0,0,.3), 0 8px 24px rgba(0,0,0,.35);
+    --bg: #1a292e; --surface: #213338; --surface-2: #293e44; --ink: #f2eae0; --muted: #a8bfc4;
+    --line: #3a5158; --line-soft: #2f454b; --accent: #82b2c0; --accent-ink: #10272e; --now: #f6a98c; --link: #a9d0da;
+    --warn: #f6c7b3; --warn-soft: #46342c; --ok: #a9d6d2;
+    --p-pink: #5e4337; --p-butter: #574e34; --p-mint: #2f4b49; --p-sky: #2b4d54; --p-peach: #5e4337; --p-lilac: #2b4d54;
+    --shadow: 0 1px 2px rgba(0,0,0,.3), 0 10px 26px rgba(0,0,0,.35);
     color-scheme: dark;
   }
 }
@@ -301,7 +304,7 @@ input[type=text], input[type=password], select {
   .legend { margin-inline: -2px; }
   .mtabs {
     display: grid; grid-template-columns: 1fr 1fr; position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
-    background: var(--surface); border-top: 1px solid var(--line); box-shadow: 0 -4px 16px rgba(1, 51, 36, .06);
+    background: var(--surface); border-top: 1px solid var(--line); box-shadow: 0 -4px 16px rgba(70, 90, 95, .08);
     padding: 6px max(12px, env(safe-area-inset-left, 0px)) calc(6px + env(safe-area-inset-bottom, 0px));
   }
   .mtabs button { background: none; border: 0; border-radius: 10px; padding: 8px 0; font-weight: 600; color: var(--muted); cursor: pointer; display: flex; gap: 6px; align-items: center; justify-content: center; min-height: 44px; }
@@ -330,3 +333,53 @@ input[type=text], input[type=password], select {
 /* Short landscape phones: let the page scroll instead of squeezing the grid */
 @media (max-height: 500px) and (max-width: 900px) { .wk-scroll { height: auto; max-height: none; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+
+/* ---------- Pastel, cute ---------- */
+body { font-size: 14.5px; }
+h1, .clock-day, .pop h3, .wk-head .dnum, .top3 li::before, .flip span { font-family: var(--f-display); }
+.topbar h1 { font-style: italic; font-weight: 600; }
+.topbar h1::before { content: "✿ "; color: #f0a488; font-style: normal; }
+.btn { border-radius: 99px; padding-inline: 14px; }
+.btn.icon { padding-inline: 10px; }
+input[type=text], input[type=password], select { border-radius: 12px; }
+.card, .week, .pop, .step, .banner { border-radius: 20px; }
+.card { padding: 14px; box-shadow: 0 2px 0 var(--line-soft); }
+.side .card { --tint: var(--p-pink); }
+.side .card:nth-of-type(3) { --tint: var(--p-butter); }
+.side .card:nth-of-type(4) { --tint: var(--p-mint); }
+.side .card:nth-of-type(5) { --tint: var(--p-sky); }
+.side .card:nth-of-type(6) { --tint: var(--p-peach); }
+.side .card:nth-of-type(7) { --tint: var(--p-butter); }
+.card-h h2 {
+  background: var(--tint, var(--p-pink)); color: var(--ink); border-radius: 99px; padding: 4px 12px;
+  font: italic 600 14px var(--f-display); text-transform: none; letter-spacing: 0;
+}
+.pill { background: var(--surface); border-color: var(--line); font-family: var(--f-body); font-weight: 700; }
+.card-warn { border-color: var(--p-peach); background: color-mix(in srgb, var(--p-peach) 22%, var(--surface)); }
+.top3 li { border-radius: 14px; background: color-mix(in srgb, var(--p-pink) 30%, var(--surface)); border-color: transparent; }
+.top3 li:nth-child(2) { background: color-mix(in srgb, var(--p-butter) 38%, var(--surface)); }
+.top3 li:nth-child(3) { background: color-mix(in srgb, var(--p-lilac) 34%, var(--surface)); }
+.top3 li::before { color: var(--link); font-style: italic; }
+/* polka-dot flip clock */
+.flip { padding: 7px; border-radius: 16px; background-color: var(--p-pink); background-image: radial-gradient(var(--surface) 1.6px, transparent 1.8px); background-size: 10px 10px; }
+.flip span { border: 2px solid var(--ink); border-radius: 12px; box-shadow: none; }
+.clock-day { font-style: italic; font-weight: 600; }
+.chk { border-width: 2px; }
+.chk.on { background: var(--accent); border-color: var(--accent); }
+.star.on { color: #e0a94a; }
+.legend-chip { border-color: transparent; background: var(--surface); box-shadow: 0 1px 0 var(--line); }
+.daytabs button { border-radius: 14px; }
+.daytabs button.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.daytabs button.in { background: var(--p-mint); border-color: transparent; }
+.wk-head .dname { font-weight: 700; }
+.wk-allday { background: color-mix(in srgb, var(--p-butter) 30%, var(--surface)); }
+.col.today { background-color: color-mix(in srgb, var(--p-mint) 26%, transparent); }
+.blk, .chip { border-radius: 10px; border-left-color: color-mix(in srgb, var(--c) 55%, var(--surface)); background: color-mix(in srgb, var(--c) 26%, var(--surface)); }
+.blk.task-blk, .chip.task-chip { background: var(--surface); border-color: color-mix(in srgb, var(--c) 60%, var(--surface)); }
+.ghost { border-radius: 10px; color: var(--link); }
+.meet { border-radius: 10px; border-left-color: color-mix(in srgb, var(--c) 60%, var(--surface)); }
+.mtabs button[aria-pressed="true"] { background: var(--p-pink); }
+.badge { background: var(--now); }
+.toast { border-radius: 99px; background: var(--ink); padding-inline: 18px; }
+.setup h1 { font-style: italic; }
+.flip { background-color: var(--p-butter); }
