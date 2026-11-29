@@ -4,6 +4,8 @@
   --bg: #f7f1e9;            /* a lighter cream */
   --surface: #fffdfa;
   --surface-2: #f2eae0;     /* cream */
+  --cal: #ecf4f2;           /* calendar background: a soft mist instead of white */
+  --cal-line: #dbe8e5;
   --ink: #2f4a52;           /* deep dusty teal, the main text color */
   --muted: #5d767e;
   --line: #e4dccd;
@@ -26,7 +28,7 @@
 @media (prefers-color-scheme: dark) {
   :root {
     --bg: #1a292e; --surface: #213338; --surface-2: #293e44; --ink: #f2eae0; --muted: #a8bfc4;
-    --line: #3a5158; --line-soft: #2f454b; --accent: #82b2c0; --accent-ink: #10272e; --now: #f6a98c; --link: #a9d0da;
+    --line: #3a5158; --line-soft: #2f454b; --cal: #1d2f34; --cal-line: #2c4248; --accent: #82b2c0; --accent-ink: #10272e; --now: #f6a98c; --link: #a9d0da;
     --warn: #f6c7b3; --warn-soft: #46342c; --ok: #a9d6d2;
     --p-pink: #5e4337; --p-butter: #574e34; --p-mint: #2f4b49; --p-sky: #2b4d54; --p-peach: #5e4337; --p-lilac: #2b4d54;
     --shadow: 0 1px 2px rgba(0,0,0,.3), 0 10px 26px rgba(0,0,0,.35);
@@ -373,7 +375,7 @@ input[type=text], input[type=password], select { border-radius: 12px; }
 .daytabs button.in { background: var(--p-mint); border-color: transparent; }
 .wk-head .dname { font-weight: 700; }
 .wk-allday { background: color-mix(in srgb, var(--p-butter) 30%, var(--surface)); }
-.col.today { background-color: color-mix(in srgb, var(--p-mint) 26%, transparent); }
+.col.today { background-color: color-mix(in srgb, var(--p-butter) 38%, transparent); }
 .blk, .chip { border-radius: 10px; border-left-color: color-mix(in srgb, var(--c) 55%, var(--surface)); background: color-mix(in srgb, var(--c) 26%, var(--surface)); }
 .blk.task-blk, .chip.task-chip { background: var(--surface); border-color: color-mix(in srgb, var(--c) 60%, var(--surface)); }
 .ghost { border-radius: 10px; color: var(--link); }
@@ -383,3 +385,20 @@ input[type=text], input[type=password], select { border-radius: 12px; }
 .toast { border-radius: 99px; background: var(--ink); padding-inline: 18px; }
 .setup h1 { font-style: italic; }
 .flip { background-color: var(--p-butter); }
+
+/* Resize handle, progress, cheer */
+.rz { position: absolute; left: 0; right: 0; bottom: 0; height: 9px; cursor: ns-resize; touch-action: none; }
+.rz::after { content: ""; position: absolute; left: 50%; bottom: 2px; width: 22px; height: 3px; margin-left: -11px; border-radius: 3px; background: color-mix(in srgb, var(--c) 70%, var(--surface)); opacity: 0; transition: opacity .15s; }
+.blk:hover .rz::after, .blk.resizing .rz::after { opacity: 1; }
+.blk.resizing { z-index: 4; box-shadow: var(--shadow); }
+.prog { height: 8px; border-radius: 99px; background: var(--surface-2); overflow: hidden; margin: 4px 0 6px; }
+.prog i { display: block; height: 100%; width: 0; border-radius: 99px; background: linear-gradient(90deg, var(--p-sky), var(--accent)); transition: width .4s ease; }
+.cheer { margin: 2px 0 4px; font: italic 600 14px var(--f-display); color: var(--link); }
+@media (hover: none) { .rz { height: 14px; } .rz::after { opacity: .8; } .hide-touch { display: none; } }
+
+/* Calendar on a soft mist background, not white */
+.week { background: var(--cal); }
+.wk-head .cell, .wk-allday .cell, .col { border-left-color: var(--cal-line); }
+.wk-head, .wk-allday { border-bottom-color: var(--cal-line); }
+.col { background-image: repeating-linear-gradient(to bottom, var(--cal-line) 0 1px, transparent 1px var(--hour)); }
+.wk-allday { background: color-mix(in srgb, var(--p-butter) 45%, var(--cal)); }

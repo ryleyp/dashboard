@@ -57,6 +57,8 @@
 
     <section class="card">
       <header class="card-h"><h2>Today's tasks</h2><span class="pill" id="todayCount">0</span></header>
+      <div class="prog" id="todayProg" role="progressbar" aria-label="Today's tasks done" aria-valuemin="0" aria-valuemax="100" hidden><i></i></div>
+      <p class="cheer" id="todayCheer" hidden>✿ All done for today. Nice work!</p>
       <ul class="tasks" id="todayList"></ul>
     </section>
 
@@ -161,6 +163,7 @@
         <button type="button" class="btn" id="editKeys">Change keys</button>
         <button type="button" class="btn btn-danger" id="signOut">Forget everything on this device</button>
       </div>
+      <p class="hint hide-touch">Shortcuts: <b>N</b> new task, <b>T</b> today, <b>R</b> refresh, <b>←</b> <b>→</b> change week.</p>
       <p class="hint" id="signOutHint">Removes your Todoist token, Google sign-in and preferences from this browser. Nothing in Todoist or Google changes.</p>
     </section>
   </form>
