@@ -116,22 +116,15 @@
     <div id="monthView" class="monthview" hidden>
       <div class="month-main">
         <div class="mgrid month-grid" id="monthGrid"></div>
-        <section class="card agenda">
-          <header class="card-h"><h2 id="agendaTitle">Today</h2><button class="btn small" id="agendaOpen" type="button">Open day</button></header>
-          <ul class="tasks meets" id="agendaList"></ul>
-        </section>
-        <section class="card habit-card">
-          <header class="card-h"><h2>Habit tracker</h2></header>
-          <div class="habits" id="habitGrid"></div>
-          <form id="habitForm" class="dump-row" autocomplete="off"><input id="habitInput" type="text" placeholder="Add a daily habit" aria-label="New daily habit"><button class="btn btn-accent" type="submit">Add</button></form>
-          <p class="hint">Goals and habits are saved in Todoist with the labels <b>monthly-goal</b> and <b>habit</b>, so they show up on every device.</p>
-        </section>
+        <h2 class="slot-label" id="weekSlotLabel">This week</h2>
+        <div id="weekSlot" class="weekslot"></div>
       </div>
       <div class="month-side">
         <section class="card">
           <header class="card-h"><h2>This month's goals</h2><span class="pill" id="goalCount">0 / 0</span></header>
           <ul class="tasks" id="goalList"></ul>
           <form id="goalForm" class="dump-row" autocomplete="off"><input id="goalInput" type="text" placeholder="Add a goal for the month" aria-label="New monthly goal"><button class="btn btn-accent" type="submit">Add</button></form>
+          <p class="hint">Goals are saved in Todoist with the label <b>monthly-goal</b>, so they show up on every device.</p>
         </section>
       </div>
     </div>
