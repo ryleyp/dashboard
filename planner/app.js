@@ -53,6 +53,8 @@ const S = {
   weekOffset: 0, px: 52,
   selDay: null,
   mirrorAll: LS.get(K.mirrorAll, false),
+  logDone: LS.get("tb.logDone", true),
+  logSince: LS.get("tb.logSince", null),
   mirrored: new Set(LS.get(K.mirrored, [])),
   tasks: [], projects: {}, cals: [], events: [], completed: [],
   monthCursor: null, mEvents: [], mKey: "",
@@ -167,8 +169,11 @@ async function loadCompleted() {
 function completedWhen(t) {
   const raw = t.due?.datetime || t.due?.date;
   if (raw && raw.length > 10) return { timed: true, start: new Date(raw), mins: taskDur(t) };
+  if (S.logDone && t.completed_at) return { timed: true, start: new Date(t.completed_at), mins: DONE_MINS, logged: true };
   return null;
 }
+// A task with no time block still leaves a mark: a short "done" block starting the moment it was checked off.
+const DONE_MINS = 10;
 const isSpecialDone = (t) => isSpecial(t) || S.tasks.some((x) => x.id === t.id && isSpecial(x));
 const completedOn = (t) => (t.completed_at ? dayKey(new Date(t.completed_at)) : "");
 
@@ -226,6 +231,7 @@ async function moveTaskToDay(t, day, clearTime) {
   } catch (e) { delete S.pending[t.id]; render(); toast(e.message || "Couldn't move that task."); }
 }
 async function completeTask(t) {
+  if (S.logDone && !S.logSince) { S.logSince = new Date(Date.now() - 60000).toISOString(); LS.set("tb.logSince", S.logSince); }
   S.done.add(t.id); markTop3Done(t.id); render();
   try {
     await td(`tasks/${encodeURIComponent(t.id)}/close`, { method: "POST" });
@@ -239,6 +245,8 @@ async function reopenTask(t) {
   try {
     await td(`tasks/${encodeURIComponent(t.id)}/reopen`, { method: "POST" });
     toast(`Reopened “${t.content}”`);
+    if (gReady()) g(`calendars/primary/events?privateExtendedProperty=${encodeURIComponent("todoistTaskId=" + t.id)}&maxResults=10`)
+      .then((j) => Promise.all((j.items || []).filter((e) => e.extendedProperties?.private?.tbDone).map((e) => g(`calendars/primary/events/${encodeURIComponent(e.id)}`, { method: "DELETE" })))).then(loadGoogle).catch(() => {});
     loadTodoist();
   } catch (e) { loadTodoist(); toast(e.message || "Couldn't reopen that task."); }
 }
@@ -382,10 +390,11 @@ async function reconcileMirrors() {
     const evs = ((await g(`calendars/primary/events?${q}`)).items || []).filter((e) => e.status !== "cancelled" && e.extendedProperties?.private?.todoistTaskId);
     const open = new Map(S.tasks.map((t) => [String(t.id), t]));
     const done = new Map(S.completed.map((t) => [String(t.id), t]));
-    const seen = new Set();
+    const seen = new Set(), logged = new Set();
     const ops = [];
     for (const ev of evs) {
       const id = String(ev.extendedProperties.private.todoistTaskId);
+      if (ev.extendedProperties.private.tbDone) { logged.add(`${id}@${ev.extendedProperties.private.tbDone}`); continue; }
       seen.add(id);
       if (S.pending[id] || mirrorLocks.has(id)) continue;
       const path = `calendars/primary/events/${encodeURIComponent(ev.id)}`;
@@ -417,6 +426,20 @@ async function reconcileMirrors() {
       const id = String(t.id); if (seen.has(id) || S.pending[id] || mirrorLocks.has(id)) continue;
       const w = taskWhen(t); if (!w?.timed || w.start < ws || w.start >= we) continue;
       if (S.mirrorAll || S.mirrored.has(id)) ops.push(() => mirrorBlock(t, w.start, w.mins, { reload: false }));
+    }
+    // Finished tasks that had no time block: log a short block from the moment they were checked off, here or in Todoist.
+    if (S.logDone) {
+      if (!S.logSince) { S.logSince = new Date().toISOString(); LS.set("tb.logSince", S.logSince); }
+      for (const c of S.completed) {
+        if (!c.completed_at || c.completed_at < S.logSince || isSpecialDone(c)) continue;
+        const raw = c.due?.datetime || c.due?.date; if (raw && raw.length > 10) continue;
+        const at = new Date(c.completed_at); if (at < ws || at >= we || logged.has(`${c.id}@${c.completed_at}`)) continue;
+        ops.push(() => g("calendars/primary/events", { json: {
+          summary: "✓ " + c.content, description: "Checked off in Todoist.",
+          start: { dateTime: at.toISOString() }, end: { dateTime: new Date(at.getTime() + DONE_MINS * 60000).toISOString() },
+          extendedProperties: { private: { todoistTaskId: String(c.id), tbDone: c.completed_at } },
+          reminders: { useDefault: false }, transparency: "transparent" } }));
+      }
     }
     for (const op of ops.slice(0, 25)) { try { await op(); changed++; } catch {} }
   } catch { /* the next refresh will try again */ }
@@ -599,7 +622,9 @@ function renderBanner() {
 const isNarrow = () => window.matchMedia("(max-width: 900px)").matches;
 const fitHours = () => IPAD || (window.matchMedia("(min-width: 901px) and (min-height: 620px)").matches && !EMBED);
 // Phones show one day, tablets three, anything wider the whole week.
-const visibleDays = () => (IPAD ? 7 : window.matchMedia("(max-width: 600px)").matches ? 1 : isNarrow() ? 3 : 7);
+// iPad held upright or in Split View: calendar on top, to-dos underneath, both on screen at once.
+const isCombo = () => IPAD && isNarrow();
+const visibleDays = () => (IPAD ? (window.matchMedia("(max-width: 480px)").matches ? 3 : 7) : window.matchMedia("(max-width: 600px)").matches ? 1 : isNarrow() ? 3 : 7);
 function layoutLanes(items) {
   items.sort((a, b) => a.s - b.s || b.e - a.e);
   let cluster = [], clusterEnd = -1;
@@ -651,7 +676,7 @@ function renderWeek() {
     const w = completedWhen(t); if (!w) continue;
     const k = dayKey(w.start); if (!per[k]) continue;
     const twin = S.tasks.find((x) => String(x.id) === String(t.id));
-    if (twin && (twin.due?.datetime || twin.due?.date) === (t.due?.datetime || t.due?.date)) continue;
+    if (!w.logged && twin && (twin.due?.datetime || twin.due?.date) === (t.due?.datetime || t.due?.date)) continue;
     // A repeating task that's already moved on: show this occurrence as done where it was blocked.
     const s = w.start.getHours() * 60 + w.start.getMinutes();
     per[k].timed.push({ kind: "done", t, s, e: Math.min(s + w.mins, 24 * 60), start: w.start, mins: w.mins });
@@ -659,7 +684,7 @@ function renderWeek() {
   }
   for (const ev of S.events) {
     const mirrorId = ev.extendedProperties?.private?.todoistTaskId;
-    if (mirrorId && blockedIds.has(String(mirrorId))) continue;
+    if (mirrorId && (blockedIds.has(String(mirrorId)) || ev.extendedProperties.private.tbDone)) continue;
     const color = ev._cal.backgroundColor || "#4073ff";
     const declined = (ev.attendees || []).some((a) => a.self && a.responseStatus === "declined");
     if (ev.start?.date) {
@@ -719,7 +744,7 @@ function renderWeek() {
           h > 30 ? el("div", { class: "b-time", text: `${fmtTime(it.start)} · ${fmtDur(it.mins)}` }) : null);
         wireDrag(b, it.t); wireResize(b, it); col.append(b);
       } else if (it.kind === "done") {
-        col.append(el("div", { class: "blk task-blk done", style: `${style};--c:${projColor(it.t)}`, title: `${it.t.content} (done)` },
+        col.append(el("div", { class: "blk task-blk done" + (completedWhen(it.t)?.logged ? " logged" : ""), style: `${style};--c:${projColor(it.t)}`, title: `${it.t.content} (done)` },
           el("div", { class: "b-title" },
             el("button", { class: "chk mini on", "aria-label": `Reopen ${it.t.content}`, title: "Mark not done", onclick: (ev) => { ev.stopPropagation(); reopenTask(it.t); } }),
             el("span", { text: it.t.content })),
@@ -787,7 +812,7 @@ function monthCells(per, mini) {
     const dots = el("span", { class: "mdots" }, items.slice(0, 4).map((it) => el("i", { class: it.kind === "task" ? "ring" : "", style: `--c:${it.color}` })));
     if (mini) return el("button", { type: "button", class: cls, "aria-label": label, onclick: () => { if (!inMonthView()) S.monthCursor = null; gotoDay(k, false); } }, el("b", { text: d.getDate() }), dots);
     return el("div", { class: cls, "data-day": k, role: "button", tabindex: "0", "aria-label": label,
-      onclick: () => gotoDay(k, false),
+      onclick: () => gotoDay(k, isCombo()),
       onkeydown: (e) => { if (e.key === "Enter") gotoDay(k, false); } },
       el("div", { class: "mhead" }, el("b", { text: d.getDate() }), items.length > nShow ? el("span", { class: "mmore", text: `+${items.length - nShow}` }) : null), dots,
       el("div", { class: "mitems" }, items.slice(0, nShow).map((it) => el("div", { class: "mitem" + (it.kind === "task" ? " task" : ""), style: `--c:${it.color}`, title: it.title, text: (it.time ? it.time.replace(":00", "").replace(" ", "").toLowerCase() + " " : "") + it.title }))));
@@ -807,6 +832,13 @@ function renderMonth() {
   // On the iPad layout the goals live with the task lists, so the calendar keeps the full width.
   const gc = $("goalCard"), gHome = IPAD ? $("side") : mv.querySelector(".month-side");
   if (gc.parentNode !== gHome) gHome.append(gc);
+  // With the to-dos under the calendar, lead with the lists you schedule from; quick add and the top three follow.
+  const side = $("side"), combo = isCombo();
+  if (side.dataset.combo !== String(combo)) {
+    side.dataset.combo = String(combo);
+    if (combo) { side.append($("dumpCard"), $("top3Card")); if (IPAD) side.append(gc); }
+    else { side.insertBefore($("top3Card"), $("todayCard")); side.insertBefore($("dumpCard"), $("todayCard")); }
+  }
   renderGoals(ms);
   if (!on) return;
   $("weekLabel").textContent = name;
@@ -1045,6 +1077,7 @@ function openSettings() {
   $("layoutSel").value = IPAD ? "ipad" : "auto";
   $("mirrorToggle").checked = !!S.mirror;
   $("mirrorAllToggle").checked = !!S.mirrorAll; $("mirrorAllToggle").disabled = !S.mirror;
+  $("logDoneToggle").checked = !!S.logDone;
   const hs = $("hStart"), he = $("hEnd");
   hs.replaceChildren(...[...Array(13)].map((_, h) => el("option", { value: h, selected: h === S.hours.start, text: fmtHour(h) })));
   he.replaceChildren(...[...Array(12)].map((_, i) => { const h = 13 + i; return el("option", { value: h, selected: h === S.hours.end, text: h === 24 ? "Midnight" : fmtHour(h) }); }));
@@ -1059,6 +1092,7 @@ $("layoutSel").addEventListener("change", (e) => {
   IPAD = e.target.value === "ipad"; LS.set("tb.layout", e.target.value);
   document.documentElement.classList.toggle("ipad", IPAD); S.scrolled = false; lastDays = visibleDays(); render();
 });
+$("logDoneToggle").addEventListener("change", (e) => { S.logDone = e.target.checked; LS.set("tb.logDone", S.logDone); render(); scheduleReconcile(); });
 $("mirrorAllToggle").addEventListener("change", (e) => { S.mirrorAll = e.target.checked; LS.set(K.mirrorAll, S.mirrorAll); scheduleReconcile(); });
 $("hStart").addEventListener("change", (e) => { S.hours.start = +e.target.value; LS.set(K.hours, S.hours); S.scrolled = false; render(); });
 $("hEnd").addEventListener("change", (e) => { S.hours.end = +e.target.value; LS.set(K.hours, S.hours); render(); });
@@ -1094,7 +1128,7 @@ $("dumpForm").addEventListener("submit", async (e) => {
 // sidebar lists accept drops too (drop on "No date" isn't supported by the API without clearing the date, so we only allow the grid)
 let lastDays = visibleDays();
 let rzT = null;
-window.addEventListener("resize", () => { clearTimeout(rzT); rzT = setTimeout(() => { lastDays = visibleDays(); renderWeek(); }, 120); });
+window.addEventListener("resize", () => { clearTimeout(rzT); rzT = setTimeout(() => { lastDays = visibleDays(); render(); }, 120); });
 
 // Phone: swipe the calendar left or right to change day (crossing into the next or previous week as needed).
 function shiftDay(delta) {
@@ -1121,7 +1155,7 @@ function setView(v) {
   renderWeek(); renderMonth();
 }
 document.querySelectorAll(".mtabs button, .seg button").forEach((b) => b.addEventListener("click", () => setView(b.dataset.view)));
-setView(LS.get("tb.view", "cal"));
+setView(IPAD && LS.get("tb.view", "cal") === "tasks" ? "cal" : LS.get("tb.view", "cal"));
 if ("serviceWorker" in navigator && !EMBED) navigator.serviceWorker.register("../sw.js", { scope: "../" }).catch(() => {});
 
 function refreshAll() { loadTodoist(); loadGoogle(); }
