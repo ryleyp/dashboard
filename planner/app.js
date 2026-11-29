@@ -45,7 +45,7 @@ const S = {
   mirror: LS.get(K.mirror, true),
   hours: LS.get(K.hours, { start: 7, end: 21 }),
   durs: LS.get(K.dur, {}),
-  weekOffset: 0,
+  weekOffset: 0, px: 52,
   selDay: null,
   mirrorAll: LS.get(K.mirrorAll, false),
   mirrored: new Set(LS.get(K.mirrored, [])),
@@ -185,11 +185,11 @@ function taskWhen(t) {
 const whenDay = (w) => (w.timed ? dayKey(w.start) : w.day);
 const projColor = (t) => PROJECT_COLORS[S.projects[t.project_id]?.color] || "#808080";
 const projName = (t) => S.projects[t.project_id]?.name || "";
-// Monthly goals and habits live in Todoist as labelled tasks, so they sync everywhere. They get their own
-// panels in the Month view and stay out of the day lists and the time grid.
-const GOAL = "monthly-goal", HABIT = "habit";
+// Monthly goals live in Todoist as labelled tasks, so they sync everywhere. They get their own
+// panel in the Month view and stay out of the day lists and the time grid.
+const GOAL = "monthly-goal";
 const hasLabel = (t, l) => Array.isArray(t.labels) && t.labels.includes(l);
-const isSpecial = (t) => hasLabel(t, GOAL) || hasLabel(t, HABIT);
+const isSpecial = (t) => hasLabel(t, GOAL);
 const liveTasks = () => S.tasks.filter((t) => !S.done.has(t.id) && !isSpecial(t));
 
 async function scheduleTask(t, start, mins) {
@@ -224,7 +224,7 @@ async function completeTask(t) {
   S.done.add(t.id); markTop3Done(t.id); render();
   try {
     await td(`tasks/${encodeURIComponent(t.id)}/close`, { method: "POST" });
-    toast(hasLabel(t, HABIT) ? `Nice. “${t.content}” is checked off for today.` : t.due?.is_recurring ? `Done. “${t.content}” moves to its next date.` : `Completed “${t.content}”`);
+    toast(t.due?.is_recurring ? `Done. “${t.content}” moves to its next date.` : `Completed “${t.content}”`);
     await loadTodoist(); S.done.delete(t.id); render();
   } catch (e) { S.done.delete(t.id); render(); toast(e.message || "Couldn't complete that task."); }
 }
@@ -592,6 +592,7 @@ function renderBanner() {
 
 // ---------- rendering: week grid ----------
 const isNarrow = () => window.matchMedia("(max-width: 900px)").matches;
+const fitHours = () => window.matchMedia("(min-width: 901px) and (min-height: 620px)").matches && !EMBED;
 // Phones show one day, tablets three, anything wider the whole week.
 const visibleDays = () => (window.matchMedia("(max-width: 600px)").matches ? 1 : isNarrow() ? 3 : 7);
 function layoutLanes(items) {
@@ -617,7 +618,7 @@ function renderWeek() {
   const shown = days.slice(from, from + n);
   const shownKeys = new Set(shown.map(dayKey));
   const { start: H0, end: H1 } = S.hours;
-  const PX = 52;
+  const PX = S.px;
 
   // label
   const we = addDays(ws, 6);
@@ -677,7 +678,7 @@ function renderWeek() {
 
   const week = $("week");
   const prevScroll = week.querySelector(".wk-scroll")?.scrollTop;
-  week.style.setProperty("--cols", shown.length);
+  week.style.setProperty("--cols", shown.length); week.style.setProperty("--hour", PX + "px"); week.classList.toggle("tight", PX < 40);
   const head = el("div", { class: "wk-row wk-head" }, el("div"),
     shown.map((d) => { const k = dayKey(d), p = per[k];
       return el("div", { class: "cell" + (k === tk ? " today" : "") },
@@ -702,7 +703,7 @@ function renderWeek() {
     for (const it of layoutLanes(per[k].timed)) {
       const s = Math.max(it.s, H0 * 60), e = Math.min(it.e, H1 * 60);
       if (e <= s) continue;
-      const top = ((s - H0 * 60) / 60) * PX, h = Math.max(((e - s) / 60) * PX - 2, 16);
+      const top = ((s - H0 * 60) / 60) * PX, h = Math.max(((e - s) / 60) * PX - 2, PX < 40 ? 12 : 16);
       const w = 100 / it.lanes;
       const style = `top:${top}px;height:${h}px;left:calc(${it.lane * w}% + 2px);width:calc(${w}% - 4px)`;
       if (it.kind === "task") {
@@ -735,6 +736,9 @@ function renderWeek() {
   const body = el("div", { class: "wk-row wk-body" }, hours, cols);
   const scroll = el("div", { class: "wk-scroll" }, body);
   week.replaceChildren(head, allday, scroll);
+  // On a computer the whole day is squeezed to fit the space, so there is nothing to scroll.
+  const want = fitHours() ? Math.max(18, Math.min(52, Math.floor((scroll.clientHeight / (H1 - H0)) * 10) / 10)) : 52;
+  if (scroll.clientHeight > 0 && Math.abs(want - S.px) > 0.4 && !renderWeek._fit) { S.px = want; renderWeek._fit = true; renderWeek(); renderWeek._fit = false; return; }
   if (prevScroll != null && S.scrolled) scroll.scrollTop = prevScroll;
   else { const target = Math.max(0, (Math.min(new Date().getHours(), 17) - 1 - H0)) * PX; scroll.scrollTop = target; S.scrolled = true; }
 }
@@ -743,7 +747,7 @@ function render() {
   renderClock(); renderStatus(); renderBanner(); renderSide(); renderLegend(); renderDumpPickers(); renderWeek(); renderMonth();
 }
 
-// ---------- month view, goals and habits (the month and the week, side by side) ----------
+// ---------- month view and goals (the month and the week in one view) ----------
 const inMonthView = () => document.body.dataset.view === "month";
 function gotoDay(k, openWeek) {
   const d = parseDay(k);
@@ -770,6 +774,7 @@ function monthData() {
 function monthCells(per, mini) {
   const ms = monthStart(), gs = monthGridStart(), tk = todayKey(), ws = dayKey(weekStart()), we = dayKey(addDays(weekStart(), 6));
   const weeks = dayKey(addDays(gs, 35)) > dayKey(new Date(ms.getFullYear(), ms.getMonth() + 1, 0)) ? 5 : 6;
+  const nShow = fitHours() && innerHeight < 1000 ? 1 : 2;
   return [...Array(weeks * 7)].map((_, i) => {
     const d = addDays(gs, i), k = dayKey(d), items = per[k] || [];
     const cls = "mcell" + (d.getMonth() !== ms.getMonth() ? " out" : "") + (k === tk ? " today" : "") + (k >= ws && k <= we ? " inweek" : "") + (k === S.selDay ? " sel" : "");
@@ -779,9 +784,8 @@ function monthCells(per, mini) {
     return el("div", { class: cls, "data-day": k, role: "button", tabindex: "0", "aria-label": label,
       onclick: () => gotoDay(k, false),
       onkeydown: (e) => { if (e.key === "Enter") gotoDay(k, false); } },
-      el("b", { text: d.getDate() }), dots,
-      el("div", { class: "mitems" }, items.slice(0, 2).map((it) => el("div", { class: "mitem" + (it.kind === "task" ? " task" : ""), style: `--c:${it.color}`, title: it.title, text: (it.time ? it.time.replace(":00", "").replace(" ", "").toLowerCase() + " " : "") + it.title })),
-        items.length > 2 ? el("div", { class: "mmore", text: `+${items.length - 2} more` }) : null));
+      el("div", { class: "mhead" }, el("b", { text: d.getDate() }), items.length > nShow ? el("span", { class: "mmore", text: `+${items.length - nShow}` }) : null), dots,
+      el("div", { class: "mitems" }, items.slice(0, nShow).map((it) => el("div", { class: "mitem" + (it.kind === "task" ? " task" : ""), style: `--c:${it.color}`, title: it.title, text: (it.time ? it.time.replace(":00", "").replace(" ", "").toLowerCase() + " " : "") + it.title }))));
   });
 }
 function renderMonth() {
@@ -801,7 +805,8 @@ function renderMonth() {
   $("weekSlotLabel").textContent = `Week of ${wsd.toLocaleDateString([], { month: "long", day: "numeric" })} – ${wed.toLocaleDateString([], { month: wsd.getMonth() === wed.getMonth() ? undefined : "long", day: "numeric" })}`;
   const grid = $("monthGrid"); grid.replaceChildren(...dow(), ...monthCells(per, false));
   grid.querySelectorAll(".mcell").forEach((c) => wireDayDrop(c, c.dataset.day));
-  renderGoals(ms); renderHabits(ms);
+  renderGoals(ms);
+  renderWeek(); // the month above has its final height now, so size the week to the space that is left
 }
 function renderGoals(ms) {
   const mk = dayKey(ms).slice(0, 7);
@@ -813,35 +818,13 @@ function renderGoals(ms) {
   for (const t of done) ul.append(el("li", { class: "task done" }, el("button", { class: "chk on", "aria-label": `Reopen ${t.content}`, onclick: () => reopenTask(t) }), el("div", { class: "t-title", text: t.content }), el("span")));
   if (!open.length && !done.length) ul.append(el("li", { class: "empty-row", text: S.todoistToken ? "What would make this month a good one?" : "Connect Todoist to set goals." }));
 }
-function renderHabits(ms) {
-  const habits = S.tasks.filter((t) => hasLabel(t, HABIT)), tk = todayKey();
-  const days = new Date(ms.getFullYear(), ms.getMonth() + 1, 0).getDate(), mk = dayKey(ms).slice(0, 7);
-  const box = $("habitGrid"); box.replaceChildren(); box.style.setProperty("--days", days);
-  if (!habits.length) { box.append(el("p", { class: "empty-row", text: S.todoistToken ? "Add a daily habit to start a tracker." : "Connect Todoist to track habits." })); return; }
-  box.append(el("div", { class: "hrow hhead" }, el("span"), [...Array(days)].map((_, i) => el("span", { class: `${mk}-${pad(i + 1)}` === tk ? "tdy" : "", text: i + 1 }))));
-  for (const t of habits) {
-    const hit = new Set(S.completed.filter((c) => c.id === t.id).map(completedOn));
-    if (S.done.has(t.id)) hit.add(tk);
-    const dueToday = (t.due?.date || "").slice(0, 10) <= tk;
-    box.append(el("div", { class: "hrow" }, el("span", { class: "hname", title: t.content, text: t.content, onclick: (e) => openTaskPop(t, e.currentTarget) }),
-      [...Array(days)].map((_, i) => { const k = `${mk}-${pad(i + 1)}`, on = hit.has(k);
-        return k === tk && !on && dueToday
-          ? el("button", { type: "button", class: "hcell tdy", "aria-label": `Mark ${t.content} done today`, title: "Mark done today", onclick: () => completeTask(t) })
-          : el("span", { class: "hcell" + (on ? " on" : "") + (k === tk ? " tdy" : "") + (k > tk ? " future" : ""), title: on ? "Done" : "" }); })));
-  }
-  const cur = box.querySelector(".hhead .tdy");
-  if (cur) box.scrollLeft = Math.max(0, cur.getBoundingClientRect().left - box.getBoundingClientRect().left + box.scrollLeft - box.clientWidth + 70);
-}
-async function addSpecial(kind, text) {
+async function addGoal(text) {
   if (!S.todoistToken) { openSetup(); return false; }
   const ms = monthStart();
-  const body = kind === GOAL ? { content: text, labels: [GOAL], due_date: dayKey(new Date(ms.getFullYear(), ms.getMonth() + 1, 0)) } : { content: text, labels: [HABIT], due_string: "every day" };
-  try { await td("tasks", { json: body }); toast(kind === GOAL ? "Goal added" : "Habit added"); await loadTodoist(); return true; }
+  try { await td("tasks", { json: { content: text, labels: [GOAL], due_date: dayKey(new Date(ms.getFullYear(), ms.getMonth() + 1, 0)) } }); toast("Goal added"); await loadTodoist(); return true; }
   catch (e) { toast(e.message || "Couldn't add that."); return false; }
 }
-for (const [form, input, kind] of [["goalForm", "goalInput", GOAL], ["habitForm", "habitInput", HABIT]]) {
-  $(form).addEventListener("submit", async (e) => { e.preventDefault(); const i = $(input), v = i.value.trim(); if (!v) return; i.disabled = true; const ok = await addSpecial(kind, v); i.disabled = false; if (ok) i.value = ""; });
-}
+$("goalForm").addEventListener("submit", async (e) => { e.preventDefault(); const i = $("goalInput"), v = i.value.trim(); if (!v) return; i.disabled = true; const ok = await addGoal(v); i.disabled = false; if (ok) i.value = ""; });
 
 // ---------- drag and drop ----------
 let dragTask = null;
@@ -860,8 +843,8 @@ function wireResize(b, it) {
   let y0 = 0, mins = it.mins;
   const maxMins = S.hours.end * 60 - it.s;
   const move = (e) => {
-    mins = Math.max(15, Math.min(maxMins, Math.round((it.mins + ((e.clientY - y0) / 52) * 60) / 15) * 15));
-    b.style.height = Math.max((mins / 60) * 52 - 2, 16) + "px";
+    mins = Math.max(15, Math.min(maxMins, Math.round((it.mins + ((e.clientY - y0) / S.px) * 60) / 15) * 15));
+    b.style.height = Math.max((mins / 60) * S.px - 2, 12) + "px";
     let lbl = b.querySelector(".b-time"); if (!lbl) { lbl = el("div", { class: "b-time" }); b.append(lbl); }
     lbl.textContent = `${fmtTime(it.start)} · ${fmtDur(mins)}`;
   };
@@ -882,7 +865,7 @@ function wireResize(b, it) {
   b.append(h);
 }
 function slotFromEvent(col, e, floor) {
-  const PX = 52, r = col.getBoundingClientRect(), q = ((e.clientY - r.top) / PX) * 60 / (floor ? 30 : 15);
+  const PX = S.px, r = col.getBoundingClientRect(), q = ((e.clientY - r.top) / PX) * 60 / (floor ? 30 : 15);
   const mins = S.hours.start * 60 + (floor ? Math.floor(q) * 30 : Math.round(q) * 15);
   return Math.max(S.hours.start * 60, Math.min(mins, S.hours.end * 60 - 15));
 }
@@ -892,8 +875,8 @@ function wireSlotDrop(col, k) {
     const m = slotFromEvent(col, e), dur = taskWhen(dragTask)?.mins || S.durs[dragTask.id] || 60;
     let gh = col.querySelector(".ghost");
     if (!gh) { gh = el("div", { class: "ghost" }); col.append(gh); }
-    gh.style.top = ((m - S.hours.start * 60) / 60) * 52 + "px";
-    gh.style.height = (dur / 60) * 52 - 2 + "px";
+    gh.style.top = ((m - S.hours.start * 60) / 60) * S.px + "px";
+    gh.style.height = (dur / 60) * S.px - 2 + "px";
     gh.textContent = fmtTime(new Date(2000, 0, 1, 0, m));
     col.classList.add("over");
   });
@@ -1097,7 +1080,8 @@ $("dumpForm").addEventListener("submit", async (e) => {
 });
 // sidebar lists accept drops too (drop on "No date" isn't supported by the API without clearing the date, so we only allow the grid)
 let lastDays = visibleDays();
-window.addEventListener("resize", () => { const n = visibleDays(); if (n !== lastDays) { lastDays = n; renderWeek(); } });
+let rzT = null;
+window.addEventListener("resize", () => { clearTimeout(rzT); rzT = setTimeout(() => { lastDays = visibleDays(); renderWeek(); }, 120); });
 
 // Phone: swipe the calendar left or right to change day (crossing into the next or previous week as needed).
 function shiftDay(delta) {

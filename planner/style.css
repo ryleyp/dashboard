@@ -487,3 +487,46 @@ button.hcell:hover { background: var(--p-sky); }
   .month-grid .mcell { min-height: 46px; }
   .weekslot .wk-scroll { height: 420px; }
 }
+
+/* ---------- Computers: everything fits the window, nothing to scroll ---------- */
+.mhead { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+.mmore { font-weight: 700; }
+@media (min-width: 901px) and (min-height: 620px) {
+  html:not(.embed) body { overflow: hidden; }
+  html:not(.embed) .app { height: 100dvh; min-height: 0; }
+  html:not(.embed) .side { overflow-y: auto; min-height: 0; scrollbar-width: thin; padding-right: 2px; }
+  html:not(.embed) .main { min-height: 0; }
+  html:not(.embed) .weekwrap { flex: 1; min-height: 0; }
+  html:not(.embed) .wk-scroll, html:not(.embed) .weekslot .wk-scroll { flex: 1; height: auto; max-height: none; min-height: 0; overflow-y: auto; scrollbar-width: none; }
+  html:not(.embed) .monthview:not([hidden]) { flex: 1; min-height: 0; align-items: stretch; }
+  html:not(.embed) .month-main { display: flex; flex-direction: column; min-height: 0; gap: 8px; }
+  html:not(.embed) .weekslot { flex: 1; min-height: 0; display: flex; }
+  html:not(.embed) .month-side { align-content: start; overflow-y: auto; }
+  html:not(.embed) .month-grid { flex: none; padding-top: 4px; }
+  html:not(.embed) .month-grid .mcell { min-height: 0; height: clamp(30px, calc((100dvh - 650px) / 5), 62px); overflow: hidden; padding: 2px 4px; gap: 1px; }
+  html:not(.embed) .month-grid .mcell b { width: 20px; height: 20px; font-size: 12px; }
+  html:not(.embed) .mitem { font-size: 10.5px; line-height: 1.25; }
+  html:not(.embed) .slot-label { margin: 0 4px -2px; font-size: 14px; }
+  html:not(.embed) .weekslot .wk-head .cell { padding: 3px 6px; display: flex; gap: 6px; align-items: center; justify-content: center; }
+  html:not(.embed) .weekslot .wk-head .dnum { width: 24px; height: 24px; font-size: 14px; }
+  html:not(.embed) .weekslot .wk-head .load { display: none; }
+  html:not(.embed) .hours div { transform: translateY(-5px); }
+  /* In the month view the mini month would repeat what is already on screen */
+  body[data-view="month"] .side .card.mini { display: none; }
+}
+.blk { line-height: 1.2; }
+@media (min-width: 901px) and (min-height: 620px) and (max-height: 830px) {
+  html:not(.embed) .month-grid .mitems { display: none; }
+  html:not(.embed) .month-grid .mdots { display: flex; justify-content: flex-start; padding-left: 4px; }
+  html:not(.embed) .month-grid .mcell { flex-direction: row; align-items: center; gap: 4px; }
+  html:not(.embed) .month-grid .mmore { display: none; }
+}
+@media (min-width: 901px) and (max-width: 1500px) { body[data-view="month"] .status { display: none; } }
+@media (min-width: 901px) and (min-height: 620px) {
+  html:not(.embed) .weekslot .wk-allday .cell { max-height: 54px; overflow-y: auto; scrollbar-width: none; }
+  html:not(.embed) .weekslot .wk-allday .lbl { padding: 4px; }
+}
+.week.tight .blk { padding: 1px 5px; }
+.week.tight .blk .b-title { align-items: center; }
+.week.tight .blk .b-title span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; hyphens: none; }
+.week.tight .chk.mini { width: 10px; height: 10px; margin-top: 0; }
