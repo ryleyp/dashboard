@@ -30,6 +30,14 @@
       </div>
     </section>
 
+    <section class="card mini" aria-label="Month at a glance">
+      <header class="card-h">
+        <h2 id="miniLabel">Month</h2>
+        <span class="nav"><button class="btn btn-ghost icon small" id="miniPrev" aria-label="Previous month">‹</button><button class="btn btn-ghost icon small" id="miniNext" aria-label="Next month">›</button></span>
+      </header>
+      <div class="mgrid mini-grid" id="miniGrid"></div>
+    </section>
+
     <section class="card" id="top3Card">
       <header class="card-h"><h2>Today's non-negotiables</h2><span class="pill" id="top3Count">0 / 3</span></header>
       <ol class="top3" id="top3List"></ol>
@@ -90,6 +98,10 @@
       </div>
       <div class="nav">
         <span class="status" id="status"></span>
+        <span class="seg" role="group" aria-label="Week or month">
+          <button type="button" data-view="cal" aria-pressed="true">Week</button>
+          <button type="button" data-view="month" aria-pressed="false">Month</button>
+        </span>
         <a class="btn btn-ghost hide-embed" href="../">Dashboard</a>
         <button class="btn btn-ghost" id="refreshBtn" aria-label="Refresh"><span class="ico" aria-hidden="true">↻</span><span class="lbl">Refresh</span></button>
         <button class="btn btn-ghost" id="settingsBtn" aria-label="Settings"><span class="ico" aria-hidden="true">⚙</span><span class="lbl">Settings</span></button>
@@ -97,8 +109,32 @@
     </header>
     <div class="legend" id="legend" hidden></div>
     <div class="banner" id="banner" hidden></div>
-    <nav class="daytabs" id="dayTabs" aria-label="Choose a day"></nav>
-    <div class="week" id="week"></div>
+    <div id="weekWrap" class="weekwrap">
+      <nav class="daytabs" id="dayTabs" aria-label="Choose a day"></nav>
+      <div class="week" id="week"></div>
+    </div>
+    <div id="monthView" class="monthview" hidden>
+      <div class="month-main">
+        <div class="mgrid month-grid" id="monthGrid"></div>
+        <section class="card agenda">
+          <header class="card-h"><h2 id="agendaTitle">Today</h2><button class="btn small" id="agendaOpen" type="button">Open day</button></header>
+          <ul class="tasks meets" id="agendaList"></ul>
+        </section>
+        <section class="card habit-card">
+          <header class="card-h"><h2>Habit tracker</h2></header>
+          <div class="habits" id="habitGrid"></div>
+          <form id="habitForm" class="dump-row" autocomplete="off"><input id="habitInput" type="text" placeholder="Add a daily habit" aria-label="New daily habit"><button class="btn btn-accent" type="submit">Add</button></form>
+          <p class="hint">Goals and habits are saved in Todoist with the labels <b>monthly-goal</b> and <b>habit</b>, so they show up on every device.</p>
+        </section>
+      </div>
+      <div class="month-side">
+        <section class="card">
+          <header class="card-h"><h2>This month's goals</h2><span class="pill" id="goalCount">0 / 0</span></header>
+          <ul class="tasks" id="goalList"></ul>
+          <form id="goalForm" class="dump-row" autocomplete="off"><input id="goalInput" type="text" placeholder="Add a goal for the month" aria-label="New monthly goal"><button class="btn btn-accent" type="submit">Add</button></form>
+        </section>
+      </div>
+    </div>
   </main>
 </div>
 
@@ -163,7 +199,7 @@
         <button type="button" class="btn" id="editKeys">Change keys</button>
         <button type="button" class="btn btn-danger" id="signOut">Forget everything on this device</button>
       </div>
-      <p class="hint hide-touch">Shortcuts: <b>N</b> new task, <b>T</b> today, <b>R</b> refresh, <b>←</b> <b>→</b> change week.</p>
+      <p class="hint hide-touch">Shortcuts: <b>N</b> new task, <b>T</b> today, <b>M</b> month, <b>R</b> refresh, <b>←</b> <b>→</b> change week.</p>
       <p class="hint" id="signOutHint">Removes your Todoist token, Google sign-in and preferences from this browser. Nothing in Todoist or Google changes.</p>
     </section>
   </form>
@@ -171,6 +207,7 @@
 
 <nav class="mtabs" aria-label="Switch view">
   <button type="button" data-view="cal" aria-pressed="true"><span aria-hidden="true">▦</span>Calendar</button>
+  <button type="button" data-view="month" aria-pressed="false"><span aria-hidden="true">❏</span>Month</button>
   <button type="button" data-view="tasks" aria-pressed="false"><span aria-hidden="true">✓</span>Tasks <b class="badge" id="tasksBadge" hidden>0</b></button>
 </nav>
 
