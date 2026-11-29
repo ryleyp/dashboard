@@ -199,14 +199,14 @@ async function scheduleTask(t, start, mins) {
     render(); toast(e.message || "Couldn't reschedule that task.");
   }
 }
-async function moveTaskToDay(t, day) {
+async function moveTaskToDay(t, day, clearTime) {
   S.pending[t.id] = { day, at: Date.now() };
   render();
   const due = { date: day };
   if (t.due?.is_recurring) { due.string = t.due.string; due.is_recurring = true; }
   try {
-    await tdSync([{ type: "item_update", uuid: crypto.randomUUID(), args: { id: t.id, due } }]);
-    toast(`Moved “${t.content}” to ${parseDay(day).toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" })}`);
+    await tdSync([{ type: "item_update", uuid: crypto.randomUUID(), args: clearTime ? { id: t.id, due, duration: null } : { id: t.id, due } }]);
+    toast(clearTime ? `Took “${t.content}” off the clock. It's still due that day.` : `Moved “${t.content}” to ${parseDay(day).toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" })}`);
     loadTodoist();
   } catch (e) { delete S.pending[t.id]; render(); toast(e.message || "Couldn't move that task."); }
 }
@@ -463,6 +463,11 @@ function renderSide() {
   fillList("overdueList", overdue, "overdueCount", { empty: "Nothing overdue.", today: true, showDate: true });
   fillList("undatedList", undated, "undatedCount", { empty: "Every task has a date." });
   $("overdueCard").hidden = !overdue.length;
+  const total = today.length + doneToday.length, pct = total ? Math.round((doneToday.length / total) * 100) : 0;
+  const prog = $("todayProg"); prog.hidden = !total;
+  prog.firstElementChild.style.width = pct + "%";
+  prog.setAttribute("aria-valuenow", pct);
+  $("todayCheer").hidden = !(total && !today.length);
   const badge = $("tasksBadge"); if (badge) { badge.textContent = today.length + overdue.length; badge.hidden = !(today.length + overdue.length); }
 
   const list = top3();
@@ -680,7 +685,7 @@ function renderWeek() {
             el("button", { class: "chk mini", style: PRIO[it.t.priority] ? `--prio:${PRIO[it.t.priority]}` : `--prio:${projColor(it.t)}`, "aria-label": `Complete ${it.t.content}`, title: "Complete", onclick: (ev) => { ev.stopPropagation(); completeTask(it.t); } }),
             el("span", { text: it.t.content })),
           h > 30 ? el("div", { class: "b-time", text: `${fmtTime(it.start)} · ${fmtDur(it.mins)}` }) : null);
-        wireDrag(b, it.t); col.append(b);
+        wireDrag(b, it.t); wireResize(b, it); col.append(b);
       } else if (it.kind === "done") {
         col.append(el("div", { class: "blk task-blk done", style: `${style};--c:${projColor(it.t)}`, title: `${it.t.content} (done)` },
           el("div", { class: "b-title" },
@@ -721,6 +726,34 @@ function wireDrag(node, t) {
     try { e.dataTransfer.setData("text/plain", String(t.id)); } catch {}
   });
   node.addEventListener("dragend", () => { node.classList.remove("dragging"); dragTask = null; document.querySelectorAll(".ghost").forEach((g) => g.remove()); document.querySelectorAll(".over").forEach((c) => c.classList.remove("over")); });
+}
+// Drag the bottom edge of a block to make it longer or shorter (mouse, pen or finger), in 15-minute steps.
+let resizing = false;
+function wireResize(b, it) {
+  const h = el("div", { class: "rz", title: "Drag to change length", "aria-hidden": "true" });
+  let y0 = 0, mins = it.mins;
+  const maxMins = S.hours.end * 60 - it.s;
+  const move = (e) => {
+    mins = Math.max(15, Math.min(maxMins, Math.round((it.mins + ((e.clientY - y0) / 52) * 60) / 15) * 15));
+    b.style.height = Math.max((mins / 60) * 52 - 2, 16) + "px";
+    let lbl = b.querySelector(".b-time"); if (!lbl) { lbl = el("div", { class: "b-time" }); b.append(lbl); }
+    lbl.textContent = `${fmtTime(it.start)} · ${fmtDur(mins)}`;
+  };
+  h.addEventListener("pointerdown", (e) => {
+    e.preventDefault(); e.stopPropagation();
+    y0 = e.clientY; resizing = true; b.draggable = false; b.classList.add("resizing");
+    h.setPointerCapture(e.pointerId);
+    h.addEventListener("pointermove", move);
+  });
+  const end = (e) => {
+    if (!b.classList.contains("resizing")) return;
+    h.removeEventListener("pointermove", move); b.classList.remove("resizing"); b.draggable = true;
+    setTimeout(() => (resizing = false), 0);
+    if (e.type === "pointerup" && mins !== it.mins) scheduleTask(it.t, it.start, mins); else if (mins !== it.mins) renderWeek();
+  };
+  h.addEventListener("pointerup", end); h.addEventListener("pointercancel", end);
+  h.addEventListener("click", (e) => e.stopPropagation());
+  b.append(h);
 }
 function slotFromEvent(col, e, floor) {
   const PX = 52, r = col.getBoundingClientRect(), q = ((e.clientY - r.top) / PX) * 60 / (floor ? 30 : 15);
@@ -764,7 +797,16 @@ function placePop(anchor) {
 }
 function fillPop(...kids) { $("pop").replaceChildren(...kids.filter((k) => k != null && k !== false)); }
 function closePop() { $("pop").hidden = true; }
-document.addEventListener("keydown", (e) => { if (e.key === "Escape") closePop(); });
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") { closePop(); return; }
+  if (e.metaKey || e.ctrlKey || e.altKey || /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) || $("settings").open || !$("setup").hidden) return;
+  const k = e.key.toLowerCase();
+  if (k === "n") { e.preventDefault(); if (document.body.dataset.view === "cal" && isNarrow()) setView("tasks"); $("dumpInput").focus(); }
+  else if (k === "t") $("thisWeek").click();
+  else if (k === "r") refreshAll();
+  else if (e.key === "ArrowLeft") (visibleDays() === 7 ? $("prevWeek").click() : shiftDay(-1));
+  else if (e.key === "ArrowRight") (visibleDays() === 7 ? $("nextWeek").click() : shiftDay(1));
+});
 document.addEventListener("pointerdown", (e) => { const p = $("pop"); if (!p.hidden && !p.contains(e.target)) closePop(); });
 
 function timeOptions(sel) {
@@ -795,6 +837,7 @@ function openTaskPop(t, anchor) {
       el("button", { class: "btn btn-accent", text: w?.timed ? "Move block" : "Block time", onclick: () => { const s = parseDay(daySel.value); s.setMinutes(+timeSel.value); closePop(); scheduleTask(t, s, +durSel.value); } }),
       el("button", { class: "btn", text: "Complete", onclick: () => { closePop(); completeTask(t); } }),
       w && whenDay(w) !== tk ? el("button", { class: "btn", text: "Move to today", onclick: () => { closePop(); moveTaskToDay(t, tk); } }) : null,
+      w?.timed ? el("button", { class: "btn", text: "Remove time", title: "Keep the day, drop the time block", onclick: () => { closePop(); moveTaskToDay(t, whenDay(w), true); } }) : null,
       el("a", { class: "btn btn-ghost", href: `https://app.todoist.com/app/task/${encodeURIComponent(t.id)}`, target: "_blank", rel: "noopener", text: "Open in Todoist" })),
   );
   placePop(anchor);
@@ -959,7 +1002,7 @@ async function reloadCompleted() {
 let lastRefresh = Date.now();
 document.addEventListener("visibilitychange", () => { if (!document.hidden && Date.now() - lastRefresh > 60000) { lastRefresh = Date.now(); refreshAll(); } });
 setInterval(() => { renderClock(); if (!document.hidden && Date.now() - lastRefresh > 5 * 60000) { lastRefresh = Date.now(); refreshAll(); } }, 15000);
-setInterval(() => { if (!document.hidden) renderWeek(); }, 60000);
+setInterval(() => { if (!document.hidden && !resizing) renderWeek(); }, 60000);
 
 // boot
 render();

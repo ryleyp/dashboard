@@ -66,6 +66,9 @@ Open it with the calendar button in the dashboard header, or go straight to `htt
 - **Meetings:** today's Google Calendar events in order, with a **Join** button for video calls.
 - **Overdue and Plan your week:** drag any task onto a time slot to block it, onto the all-day row to move it to that day, or tap it to pick a day, start time and length. Overdue tasks also get a **Today** button.
 - **Checkboxes on the calendar:** every Todoist block and all-day task chip has a checkbox, so you can complete it right from the grid. Finished blocks stay on the calendar crossed out.
+- **Resize a block:** drag the bottom edge of a Todoist block to make it longer or shorter in 15-minute steps. The new length is saved to Todoist. To take a task off the clock but keep its day, tap it and choose **Remove time**.
+- **Progress bar:** Today's tasks shows how much of today is done.
+- **Keyboard shortcuts:** **N** new task, **T** today, **R** refresh, and the arrow keys to change week.
 - **Calendar chips:** the row above the grid shows each Google calendar. Tap one to hide or show it.
 - **Two-way Google Calendar sync:** with **Settings → Also put each time block on my Google Calendar** on (the default), each block becomes a busy event on your main calendar, tagged with its Todoist task. Every refresh brings those events back in line with Todoist, whether you changed the task here or in Todoist itself: moved or resized tasks move their event, completed tasks keep their event with a ✓ in front, and unscheduled or deleted tasks have their event removed. Turn on **Also add tasks I give a time in Todoist itself** to give every timed Todoist task in the week an event, not only the ones you block here.
 - Each day header shows meeting time and blocked task time for that day.

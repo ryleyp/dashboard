@@ -6,7 +6,7 @@
 <title>Timeblock</title>
 <meta name="description" content="Plan your week from Todoist and Google Calendar in one place.">
 <meta name="theme-color" content="#f7f1e9" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#1a292e" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#141b2d" media="(prefers-color-scheme: dark)">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Timeblock">
 <link rel="icon" href="../icons/icon-192.png" type="image/png">
@@ -57,6 +57,8 @@
 
     <section class="card">
       <header class="card-h"><h2>Today's tasks</h2><span class="pill" id="todayCount">0</span></header>
+      <div class="prog" id="todayProg" role="progressbar" aria-label="Today's tasks done" aria-valuemin="0" aria-valuemax="100" hidden><i></i></div>
+      <p class="cheer" id="todayCheer" hidden>✿ All done for today. Nice work!</p>
       <ul class="tasks" id="todayList"></ul>
     </section>
 
@@ -161,6 +163,7 @@
         <button type="button" class="btn" id="editKeys">Change keys</button>
         <button type="button" class="btn btn-danger" id="signOut">Forget everything on this device</button>
       </div>
+      <p class="hint hide-touch">Shortcuts: <b>N</b> new task, <b>T</b> today, <b>R</b> refresh, <b>←</b> <b>→</b> change week.</p>
       <p class="hint" id="signOutHint">Removes your Todoist token, Google sign-in and preferences from this browser. Nothing in Todoist or Google changes.</p>
     </section>
   </form>
