@@ -747,10 +747,10 @@ function render() {
 const inMonthView = () => document.body.dataset.view === "month";
 function gotoDay(k, openWeek) {
   const d = parseDay(k);
-  S.weekOffset = Math.round((mondayOf(d) - mondayOf(new Date())) / (7 * 864e5));
-  S.selDay = k; S.scrolled = false;
-  if (openWeek) { S.monthCursor = null; setView("cal"); }
-  render(); loadGoogle(); reloadCompleted();
+  const off = Math.round((mondayOf(d) - mondayOf(new Date())) / (7 * 864e5)), same = off === S.weekOffset;
+  S.weekOffset = off; S.selDay = k;
+  if (openWeek) { S.monthCursor = null; S.scrolled = false; setView("cal"); }
+  render(); if (!same) { loadGoogle(); reloadCompleted(); }
 }
 function monthData() {
   const per = {};
@@ -775,13 +775,13 @@ function monthCells(per, mini) {
     const cls = "mcell" + (d.getMonth() !== ms.getMonth() ? " out" : "") + (k === tk ? " today" : "") + (k >= ws && k <= we ? " inweek" : "") + (k === S.selDay ? " sel" : "");
     const label = `${d.toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" })}, ${items.length} item${items.length === 1 ? "" : "s"}`;
     const dots = el("span", { class: "mdots" }, items.slice(0, 4).map((it) => el("i", { class: it.kind === "task" ? "ring" : "", style: `--c:${it.color}` })));
-    if (mini) return el("button", { type: "button", class: cls, "aria-label": label, onclick: () => gotoDay(k, true) }, el("b", { text: d.getDate() }), dots);
+    if (mini) return el("button", { type: "button", class: cls, "aria-label": label, onclick: () => { if (!inMonthView()) S.monthCursor = null; gotoDay(k, false); } }, el("b", { text: d.getDate() }), dots);
     return el("div", { class: cls, "data-day": k, role: "button", tabindex: "0", "aria-label": label,
-      onclick: () => (isNarrow() ? ((S.selDay = k), renderMonth()) : gotoDay(k, true)),
-      onkeydown: (e) => { if (e.key === "Enter") gotoDay(k, true); } },
+      onclick: () => gotoDay(k, false),
+      onkeydown: (e) => { if (e.key === "Enter") gotoDay(k, false); } },
       el("b", { text: d.getDate() }), dots,
-      el("div", { class: "mitems" }, items.slice(0, 3).map((it) => el("div", { class: "mitem" + (it.kind === "task" ? " task" : ""), style: `--c:${it.color}`, title: it.title, text: (it.time ? it.time.replace(":00", "").replace(" ", "").toLowerCase() + " " : "") + it.title })),
-        items.length > 3 ? el("div", { class: "mmore", text: `+${items.length - 3} more` }) : null));
+      el("div", { class: "mitems" }, items.slice(0, 2).map((it) => el("div", { class: "mitem" + (it.kind === "task" ? " task" : ""), style: `--c:${it.color}`, title: it.title, text: (it.time ? it.time.replace(":00", "").replace(" ", "").toLowerCase() + " " : "") + it.title })),
+        items.length > 2 ? el("div", { class: "mmore", text: `+${items.length - 2} more` }) : null));
   });
 }
 function renderMonth() {
@@ -790,19 +790,17 @@ function renderMonth() {
   const dow = () => [...Array(7)].map((_, i) => el("span", { class: "mdow", text: addDays(mondayOf(new Date()), i).toLocaleDateString([], { weekday: "narrow" }) }));
   $("miniLabel").textContent = name;
   $("miniGrid").replaceChildren(...dow(), ...monthCells(per, true));
-  const mv = $("monthView"); mv.hidden = !inMonthView(); $("weekWrap").hidden = inMonthView();
-  if (!inMonthView()) return;
+  // The month sits on top and the week you picked sits right under it, so everything is in view at once.
+  const mv = $("monthView"), ww = $("weekWrap"), on = inMonthView();
+  mv.hidden = !on;
+  const home = on ? $("weekSlot") : mv.parentNode;
+  if (ww.parentNode !== home) { on ? home.append(ww) : home.insertBefore(ww, mv); S.scrolled = false; renderWeek(); }
+  if (!on) return;
   $("weekLabel").textContent = name;
+  const wsd = weekStart(), wed = addDays(wsd, 6);
+  $("weekSlotLabel").textContent = `Week of ${wsd.toLocaleDateString([], { month: "long", day: "numeric" })} – ${wed.toLocaleDateString([], { month: wsd.getMonth() === wed.getMonth() ? undefined : "long", day: "numeric" })}`;
   const grid = $("monthGrid"); grid.replaceChildren(...dow(), ...monthCells(per, false));
   grid.querySelectorAll(".mcell").forEach((c) => wireDayDrop(c, c.dataset.day));
-  // Phone: the tapped day's agenda sits under the month.
-  const k = S.selDay || todayKey(), items = per[k] || [];
-  $("agendaTitle").textContent = parseDay(k).toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" });
-  $("agendaList").replaceChildren(...(items.length ? items.map((it) => el("li", { class: "meet", style: `--c:${it.color}` },
-    el("span", { class: "m-time", text: it.time || "all day" }),
-    el("span", { class: "t-title", text: it.title, onclick: (e) => (it.kind === "task" ? openTaskPop(it.t, e.currentTarget) : openEventPop(it.ev, e.currentTarget)) }), el("span")))
-    : [el("li", { class: "empty-row", text: "Nothing planned." })]));
-  $("agendaOpen").onclick = () => gotoDay(k, true);
   renderGoals(ms); renderHabits(ms);
 }
 function renderGoals(ms) {

@@ -477,3 +477,13 @@ button.hcell:hover { background: var(--p-sky); }
 }
 .hname, .hhead span:first-child { position: sticky; left: 0; z-index: 1; background: var(--surface); align-self: stretch; display: flex; align-items: center; }
 .hname { display: block; line-height: 20px; }
+
+/* Month on top, the chosen week right under it */
+.slot-label { margin: 4px 4px -4px; font: italic 600 15px var(--f-display); text-transform: none; letter-spacing: 0; color: var(--ink); }
+.month-grid .mcell { min-height: 74px; }
+.weekslot .wk-scroll { max-height: none; height: 440px; min-height: 0; }
+.month-grid .mcell.sel b { box-shadow: 0 0 0 2px var(--accent); }
+@media (max-width: 900px) {
+  .month-grid .mcell { min-height: 46px; }
+  .weekslot .wk-scroll { height: 420px; }
+}

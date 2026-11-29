@@ -78,7 +78,7 @@ Open it with the calendar button in the dashboard header, or go straight to `htt
 Inspired by paper planners that keep the month in view while you plan the week:
 
 - **Mini month:** on a computer, a small month sits above your task lists with the week you're viewing highlighted. Dots mark days with events (filled) and tasks (outlined). Click any day to jump to that week.
-- **Month view:** switch with the **Week / Month** toggle (or the **Month** tab on a phone, or press **M**). Each day shows its first few events and tasks. Click a day to open it in the week view, or drag a task onto a day to move it there. On a phone, tapping a day shows its agenda under the calendar.
+- **Month view:** switch with the **Week / Month** toggle (or the **Month** tab on a phone, or press **M**). The whole month sits on top and the week you pick sits right under it as a full time grid, so everything is in view at once. Click any day in the month to bring up its week; drag a task onto a day to move it there. On a phone, the month shows dots and the day you tap opens underneath.
 - **This month's goals:** a short checklist for the month. Each goal is a Todoist task with the label `monthly-goal`, due on the last day of the month.
 - **Habit tracker:** one row per habit and one box per day of the month. Each habit is a repeating daily Todoist task with the label `habit`; tap today's box (or complete it in Todoist) to fill it in.
 
