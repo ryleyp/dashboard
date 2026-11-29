@@ -120,7 +120,7 @@
         <div id="weekSlot" class="weekslot"></div>
       </div>
       <div class="month-side">
-        <section class="card">
+        <section class="card" id="goalCard">
           <header class="card-h"><h2>This month's goals</h2><span class="pill" id="goalCount">0 / 0</span></header>
           <ul class="tasks" id="goalList"></ul>
           <form id="goalForm" class="dump-row" autocomplete="off"><input id="goalInput" type="text" placeholder="Add a goal for the month" aria-label="New monthly goal"><button class="btn btn-accent" type="submit">Add</button></form>
@@ -170,6 +170,12 @@
     <section>
       <h3>Calendars to show</h3>
       <div id="calList" class="cal-list"><p class="hint">Connect Google Calendar to choose calendars.</p></div>
+    </section>
+
+    <section class="hide-embed">
+      <h3>Layout</h3>
+      <label>Show the planner as <select id="layoutSel"><option value="auto">Automatic (fits this screen)</option><option value="ipad">iPad</option></select></label>
+      <p class="hint">iPad shows the full week and the month on one screen with bigger touch targets, in portrait or landscape. This choice is saved on this device only.</p>
     </section>
 
     <section>

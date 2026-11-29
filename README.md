@@ -99,6 +99,7 @@ The planner reuses the Todoist token and Google client ID saved by the dashboard
 - **Tablets** show three days at a time, with the same bottom bar.
 - **Computers** show the whole week with the task lists beside it.
 - **Tap any empty time slot** to block a task there: pick from today's, overdue and undated tasks, or type a new one. This works on a computer too, and it's the easiest way to plan on a phone, where drag and drop isn't available.
+- **iPad layout:** made for an iPad mini and switched on automatically the first time you open the planner on an iPad. It shows all seven days, puts the month and week on one screen with nothing to scroll, and uses bigger touch targets. Held upright, the bottom bar switches between Calendar, Month and Tasks, and the task lists sit in two columns. Held sideways, the task lists sit beside the calendar. Turn it on or off for that device in **Settings → Layout**.
 - To get an app icon, open `https://ryleyp.github.io/dashboard/planner/` and use **Share → Add to Home Screen** (iPhone) or **Install app** (Android). It opens straight to the planner.
 
 ## Appearance and settings export

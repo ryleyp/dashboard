@@ -19,6 +19,11 @@ const K = {
 // Embedded in a Notion page (or any iframe), or opened with ?embed: hide the dashboard link and tighten spacing.
 const EMBED = (() => { try { return window.top !== window.self || new URLSearchParams(location.search).has("embed"); } catch { return true; } })();
 if (EMBED) document.documentElement.classList.add("embed");
+// iPad layout: the whole week plus the month on one screen, sized for touch. It turns itself on the first time the
+// planner is opened on an iPad, and Settings → Layout switches it on or off for this device.
+const looksLikeIpad = () => /iPad/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+let IPAD = !EMBED && (LS.get("tb.layout", null) ?? (looksLikeIpad() ? "ipad" : "auto")) === "ipad";
+document.documentElement.classList.toggle("ipad", IPAD);
 const CFG = window.TIMEBLOCK_CONFIG || {};
 // The Dungeon dashboard (one folder up, same origin) already keeps the Todoist token
 // and Google client ID in "atlas.keys". Reuse them so nothing has to be entered twice.
@@ -592,9 +597,9 @@ function renderBanner() {
 
 // ---------- rendering: week grid ----------
 const isNarrow = () => window.matchMedia("(max-width: 900px)").matches;
-const fitHours = () => window.matchMedia("(min-width: 901px) and (min-height: 620px)").matches && !EMBED;
+const fitHours = () => IPAD || (window.matchMedia("(min-width: 901px) and (min-height: 620px)").matches && !EMBED);
 // Phones show one day, tablets three, anything wider the whole week.
-const visibleDays = () => (window.matchMedia("(max-width: 600px)").matches ? 1 : isNarrow() ? 3 : 7);
+const visibleDays = () => (IPAD ? 7 : window.matchMedia("(max-width: 600px)").matches ? 1 : isNarrow() ? 3 : 7);
 function layoutLanes(items) {
   items.sort((a, b) => a.s - b.s || b.e - a.e);
   let cluster = [], clusterEnd = -1;
@@ -774,7 +779,7 @@ function monthData() {
 function monthCells(per, mini) {
   const ms = monthStart(), gs = monthGridStart(), tk = todayKey(), ws = dayKey(weekStart()), we = dayKey(addDays(weekStart(), 6));
   const weeks = dayKey(addDays(gs, 35)) > dayKey(new Date(ms.getFullYear(), ms.getMonth() + 1, 0)) ? 5 : 6;
-  const nShow = fitHours() && innerHeight < 1000 ? 1 : 2;
+  const nShow = IPAD || (fitHours() && innerHeight < 1000) ? 1 : 2;
   return [...Array(weeks * 7)].map((_, i) => {
     const d = addDays(gs, i), k = dayKey(d), items = per[k] || [];
     const cls = "mcell" + (d.getMonth() !== ms.getMonth() ? " out" : "") + (k === tk ? " today" : "") + (k >= ws && k <= we ? " inweek" : "") + (k === S.selDay ? " sel" : "");
@@ -799,13 +804,16 @@ function renderMonth() {
   mv.hidden = !on;
   const home = on ? $("weekSlot") : mv.parentNode;
   if (ww.parentNode !== home) { on ? home.append(ww) : home.insertBefore(ww, mv); S.scrolled = false; renderWeek(); }
+  // On the iPad layout the goals live with the task lists, so the calendar keeps the full width.
+  const gc = $("goalCard"), gHome = IPAD ? $("side") : mv.querySelector(".month-side");
+  if (gc.parentNode !== gHome) gHome.append(gc);
+  renderGoals(ms);
   if (!on) return;
   $("weekLabel").textContent = name;
   const wsd = weekStart(), wed = addDays(wsd, 6);
   $("weekSlotLabel").textContent = `Week of ${wsd.toLocaleDateString([], { month: "long", day: "numeric" })} – ${wed.toLocaleDateString([], { month: wsd.getMonth() === wed.getMonth() ? undefined : "long", day: "numeric" })}`;
   const grid = $("monthGrid"); grid.replaceChildren(...dow(), ...monthCells(per, false));
   grid.querySelectorAll(".mcell").forEach((c) => wireDayDrop(c, c.dataset.day));
-  renderGoals(ms);
   renderWeek(); // the month above has its final height now, so size the week to the space that is left
 }
 function renderGoals(ms) {
@@ -1034,6 +1042,7 @@ function openSettings() {
     const cb = el("input", { type: "checkbox", id, checked: calVisible(c), onchange: () => setCalVisible(c, cb.checked) });
     list.append(el("label", { class: "check", for: id }, cb, el("i", { class: "dot", style: `background:${c.backgroundColor || "#888"}` }), (c.summaryOverride || c.summary || c.id) + (c.primary ? " (main)" : "")));
   }
+  $("layoutSel").value = IPAD ? "ipad" : "auto";
   $("mirrorToggle").checked = !!S.mirror;
   $("mirrorAllToggle").checked = !!S.mirrorAll; $("mirrorAllToggle").disabled = !S.mirror;
   const hs = $("hStart"), he = $("hEnd");
@@ -1046,6 +1055,10 @@ function openSettings() {
   $("settings").showModal();
 }
 $("mirrorToggle").addEventListener("change", (e) => { S.mirror = e.target.checked; LS.set(K.mirror, S.mirror); $("mirrorAllToggle").disabled = !S.mirror; scheduleReconcile(); });
+$("layoutSel").addEventListener("change", (e) => {
+  IPAD = e.target.value === "ipad"; LS.set("tb.layout", e.target.value);
+  document.documentElement.classList.toggle("ipad", IPAD); S.scrolled = false; lastDays = visibleDays(); render();
+});
 $("mirrorAllToggle").addEventListener("change", (e) => { S.mirrorAll = e.target.checked; LS.set(K.mirrorAll, S.mirrorAll); scheduleReconcile(); });
 $("hStart").addEventListener("change", (e) => { S.hours.start = +e.target.value; LS.set(K.hours, S.hours); S.scrolled = false; render(); });
 $("hEnd").addEventListener("change", (e) => { S.hours.end = +e.target.value; LS.set(K.hours, S.hours); render(); });
