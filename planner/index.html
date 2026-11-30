@@ -180,12 +180,13 @@
 
     <section>
       <h3>Time blocks</h3>
-      <label class="check"><input type="checkbox" id="mirrorToggle"> Also put each time block on my Google Calendar</label>
-      <p class="hint">Blocked tasks get a time and length in Todoist. With this on, a matching busy event goes on your main calendar and stays in sync both ways: move or resize the task here or in Todoist and the event follows, complete it and the event gets a ✓, unschedule or delete it and the event is removed.</p>
+      <label class="check"><input type="checkbox" id="mirrorToggle"> Also put each time block on Google Calendar</label>
+      <p class="hint">Blocks and ✓ marks go on a separate Google calendar named <b>dashboard</b>, so you can hide them from your everyday calendar view. The planner creates it the first time (or uses one you already have with that name).</p>
+      <p class="hint">Blocked tasks get a time and length in Todoist. With this on, a matching busy event is added and stays in sync both ways: move or resize the task here or in Todoist and the event follows, complete it and the event gets a ✓, unschedule or delete it and the event is removed.</p>
       <label class="check"><input type="checkbox" id="mirrorAllToggle"> Also add tasks I give a time in Todoist itself</label>
       <p class="hint">Off: only blocks you make in Timeblock go on Google Calendar. On: every Todoist task with a time this week gets an event too.</p>
       <label class="check"><input type="checkbox" id="logDoneToggle"> Mark finished tasks on the calendar</label>
-      <p class="hint">When you check off a task that has no time block, a 10-minute ✓ block is added starting at the moment you finished it, in the planner and on your Google Calendar. It doesn't show you as busy. Tasks that already have a time block keep their block and get a ✓.</p>
+      <p class="hint">When a task with no time block is checked off (by you, in Todoist, or by an automation), a 5-minute ✓ mark is added starting at that moment, in the planner and on Google Calendar. Tasks checked off together share one mark that lists them. It doesn't show you as busy. Tasks that already have a time block keep it and get a ✓.</p>
       <div class="row">
         <label>Day starts <select id="hStart"></select></label>
         <label>Day ends <select id="hEnd"></select></label>

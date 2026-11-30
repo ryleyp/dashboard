@@ -601,9 +601,10 @@ html.ipad .rz { height: 14px; }
   html.ipad .mtabs { display: none; }
   html.ipad .seg { display: inline-flex; }
   html.ipad body[data-view] .main { display: flex; flex: 1.55 1 0; min-height: 0; order: 0; }
-  html.ipad body[data-view] .side { display: block; flex: 1 1 0; min-height: 0; order: 1; overflow-y: auto; columns: 2; column-gap: 10px;
-    border-top: 2px dashed var(--line); padding-top: 10px; scrollbar-width: thin; }
-  html.ipad body[data-view] .side > * { break-inside: avoid; margin-bottom: 10px; }
+  html.ipad body[data-view] .side { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; align-content: start; gap: 10px;
+    flex: 1 1 0; min-height: 0; order: 1; overflow-y: auto; columns: auto; border-top: 2px dashed var(--line); padding-top: 10px; scrollbar-width: thin; }
+  html.ipad body[data-view] .side > * { margin-bottom: 0; }
+  html.ipad #todayCard { grid-row: span 3; }
   html.ipad .side .clock, html.ipad #meetCard, html.ipad .side .hint { display: none; }
   html.ipad .side .card { padding: 10px 12px; }
   html.ipad .top3 li { padding: 5px 10px; }
@@ -632,3 +633,9 @@ html.ipad .rz { height: 14px; }
   html.ipad .topbar .btn { padding: 6px 8px; }
 }
 #dumpCard { --tint: var(--p-mint); } #todayCard { --tint: var(--p-sky); } #top3Card { --tint: var(--p-butter); }
+
+/* Touch drag and drop */
+.task, .blk.task-blk, .chip.task-chip { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.dragchip { position: fixed; left: 0; top: 0; z-index: 80; pointer-events: none; max-width: 220px; padding: 7px 12px; border-radius: 12px;
+  background: var(--accent); color: var(--accent-ink); font-weight: 700; font-size: 13px; box-shadow: var(--shadow); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.month-grid .mcell.over { background: color-mix(in srgb, var(--accent) 22%, transparent); }
