@@ -82,11 +82,8 @@ Inspired by paper planners that keep the month in view while you plan the week:
 
 - **Mini month:** on a computer, a small month sits above your task lists with the week you're viewing highlighted. Dots mark days with events (filled) and tasks (outlined). Click any day to jump to that week.
 - **Month view:** switch with the **Week / Month** toggle (or the **Month** tab on a phone, or press **M**). The whole month sits on top and the week you pick sits right under it as a full time grid, so everything is in view at once. Click any day in the month to bring up its week; drag a task onto a day to move it there. On a phone, the month shows dots and the day you tap opens underneath.
-- **This month's goals:** a short checklist for the month. Each goal is a Todoist task with the label `monthly-goal`, due on the last day of the month.
 
-Goals stay out of the daily lists and the time grid so they don't crowd your day. Because they live in Todoist, they show up on every device.
-
-On a computer, both views fit the window so there is nothing to scroll: the day's hours shrink or stretch to fill the space. If the hours feel tight, narrow **Day starts** and **Day ends** in Settings. Only the task column scrolls when your lists are long.
+On a computer, both views fit the window so there is nothing to scroll: the day's hours shrink or stretch to fill the space. If the hours feel tight, narrow **Day starts** and **Day ends** in Settings. The side panel fits too: on a wide window it splits into two columns (clock, mini month, today's three and task dump on the left; today's tasks, meetings, overdue and plan your week on the right), and a long list scrolls inside its own card.
 
 ### Putting it in Notion
 

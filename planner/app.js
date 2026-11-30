@@ -179,7 +179,6 @@ function completedWhen(t) {
 const DONE_MINS = 5;
 // Tasks checked off within the same five minutes (an automation clearing a batch, say) share one block.
 const doneBucket = (t) => new Date(Math.floor(new Date(t.completed_at).getTime() / 300000) * 300000).toISOString();
-const isSpecialDone = (t) => isSpecial(t) || S.tasks.some((x) => x.id === t.id && isSpecial(x));
 const completedOn = (t) => (t.completed_at ? dayKey(new Date(t.completed_at)) : "");
 
 // task timing
@@ -200,12 +199,7 @@ function taskWhen(t) {
 const whenDay = (w) => (w.timed ? dayKey(w.start) : w.day);
 const projColor = (t) => PROJECT_COLORS[S.projects[t.project_id]?.color] || "#808080";
 const projName = (t) => S.projects[t.project_id]?.name || "";
-// Monthly goals live in Todoist as labelled tasks, so they sync everywhere. They get their own
-// panel in the Month view and stay out of the day lists and the time grid.
-const GOAL = "monthly-goal";
-const hasLabel = (t, l) => Array.isArray(t.labels) && t.labels.includes(l);
-const isSpecial = (t) => hasLabel(t, GOAL);
-const liveTasks = () => S.tasks.filter((t) => !S.done.has(t.id) && !isSpecial(t));
+const liveTasks = () => S.tasks.filter((t) => !S.done.has(t.id));
 
 async function scheduleTask(t, start, mins) {
   const prev = S.pending[t.id];
@@ -469,7 +463,7 @@ async function reconcileMirrors() {
       if (!S.logSince) { S.logSince = new Date().toISOString(); LS.set("tb.logSince", S.logSince); }
       const groups = new Map();
       for (const c of S.completed) {
-        if (!c.completed_at || c.completed_at < S.logSince || isSpecialDone(c)) continue;
+        if (!c.completed_at || c.completed_at < S.logSince) continue;
         const raw = c.due?.datetime || c.due?.date; if (raw && raw.length > 10) continue;
         const at = new Date(c.completed_at); if (at < ws || at >= we) continue;
         const k = doneBucket(c); (groups.get(k) || groups.set(k, []).get(k)).push(c);
@@ -563,7 +557,7 @@ function renderSide() {
   const overdue = withWhen.filter(([, w]) => w && whenDay(w) < tk).map(([t]) => t).sort(sortTasks);
   const undated = withWhen.filter(([, w]) => !w).map(([t]) => t).sort((a, b) => b.priority - a.priority);
   const noTd = !S.todoistToken;
-  const doneToday = S.completed.filter((t) => completedOn(t) === tk && !isSpecialDone(t)).sort((a, b) => String(a.completed_at).localeCompare(String(b.completed_at)));
+  const doneToday = S.completed.filter((t) => completedOn(t) === tk).sort((a, b) => String(a.completed_at).localeCompare(String(b.completed_at)));
   fillList("todayList", today, "todayCount", { done: doneToday, empty: noTd ? "Connect Todoist to see tasks." : S.err.todoist ? S.err.todoist.message : "Nothing due today." });
   fillList("overdueList", overdue, "overdueCount", { empty: "Nothing overdue.", today: true, showDate: true });
   fillList("undatedList", undated, "undatedCount", { empty: "Every task has a date." });
@@ -727,7 +721,6 @@ function renderWeek() {
   const openIds = new Set(S.tasks.map((t) => String(t.id)));
   const doneGroups = {};
   for (const t of S.completed) {
-    if (isSpecialDone(t)) continue;
     const w = completedWhen(t); if (!w) continue;
     const k = dayKey(w.start); if (!per[k]) continue;
     const twin = S.tasks.find((x) => String(x.id) === String(t.id));
@@ -841,7 +834,7 @@ function render() {
   renderClock(); renderStatus(); renderBanner(); renderSide(); renderLegend(); renderDumpPickers(); renderWeek(); renderMonth();
 }
 
-// ---------- month view and goals (the month and the week in one view) ----------
+// ---------- month view (the month and the week in one view) ----------
 const inMonthView = () => document.body.dataset.view === "month";
 function gotoDay(k, openWeek) {
   const d = parseDay(k);
@@ -893,17 +886,13 @@ function renderMonth() {
   mv.hidden = !on;
   const home = on ? $("weekSlot") : mv.parentNode;
   if (ww.parentNode !== home) { on ? home.append(ww) : home.insertBefore(ww, mv); S.scrolled = false; renderWeek(); }
-  // On the iPad layout the goals live with the task lists, so the calendar keeps the full width.
-  const gc = $("goalCard"), gHome = IPAD ? $("side") : mv.querySelector(".month-side");
-  if (gc.parentNode !== gHome) gHome.append(gc);
   // With the to-dos under the calendar, lead with the lists you schedule from; quick add and the top three follow.
   const side = $("side"), combo = isCombo();
   if (side.dataset.combo !== String(combo)) {
     side.dataset.combo = String(combo);
-    if (combo) { side.append($("dumpCard"), $("top3Card")); if (IPAD) side.append(gc); }
+    if (combo) side.append($("dumpCard"), $("top3Card"));
     else { side.insertBefore($("top3Card"), $("todayCard")); side.insertBefore($("dumpCard"), $("todayCard")); }
   }
-  renderGoals(ms);
   if (!on) return;
   $("weekLabel").textContent = name;
   const wsd = weekStart(), wed = addDays(wsd, 6);
@@ -912,24 +901,6 @@ function renderMonth() {
   grid.querySelectorAll(".mcell").forEach((c) => wireDayDrop(c, c.dataset.day));
   renderWeek(); // the month above has its final height now, so size the week to the space that is left
 }
-function renderGoals(ms) {
-  const mk = dayKey(ms).slice(0, 7);
-  const open = S.tasks.filter((t) => hasLabel(t, GOAL) && !S.done.has(t.id) && (!t.due?.date || t.due.date.slice(0, 7) === mk));
-  const done = S.completed.filter((t) => hasLabel(t, GOAL) && completedOn(t).slice(0, 7) === mk);
-  $("goalCount").textContent = `${done.length} / ${open.length + done.length}`;
-  const ul = $("goalList"); ul.replaceChildren();
-  for (const t of open) ul.append(el("li", { class: "task" }, el("button", { class: "chk", "aria-label": `Complete ${t.content}`, onclick: () => completeTask(t) }), el("div", { class: "t-title", text: t.content, onclick: (e) => openTaskPop(t, e.currentTarget) }), el("span")));
-  for (const t of done) ul.append(el("li", { class: "task done" }, el("button", { class: "chk on", "aria-label": `Reopen ${t.content}`, onclick: () => reopenTask(t) }), el("div", { class: "t-title", text: t.content }), el("span")));
-  if (!open.length && !done.length) ul.append(el("li", { class: "empty-row", text: S.todoistToken ? "What would make this month a good one?" : "Connect Todoist to set goals." }));
-}
-async function addGoal(text) {
-  if (!S.todoistToken) { openSetup(); return false; }
-  const ms = monthStart();
-  try { await td("tasks", { json: { content: text, labels: [GOAL], due_date: dayKey(new Date(ms.getFullYear(), ms.getMonth() + 1, 0)) } }); toast("Goal added"); await loadTodoist(); return true; }
-  catch (e) { toast(e.message || "Couldn't add that."); return false; }
-}
-$("goalForm").addEventListener("submit", async (e) => { e.preventDefault(); const i = $("goalInput"), v = i.value.trim(); if (!v) return; i.disabled = true; const ok = await addGoal(v); i.disabled = false; if (ok) i.value = ""; });
-
 // ---------- drag and drop ----------
 let dragTask = null;
 const dragDur = (t) => (taskWhen(t)?.timed ? taskWhen(t).mins : S.durs[t.id] || 60); // a fresh block is one hour

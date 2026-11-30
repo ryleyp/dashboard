@@ -81,7 +81,7 @@
       <ul class="tasks" id="overdueList"></ul>
     </section>
 
-    <section class="card">
+    <section class="card" id="planCard">
       <header class="card-h"><h2>Plan your week</h2><span class="pill" id="undatedCount">0</span></header>
       <p class="hint">No date yet. Drag onto a day or a time slot, or tap to pick one.</p>
       <ul class="tasks" id="undatedList"></ul>
@@ -118,14 +118,6 @@
         <div class="mgrid month-grid" id="monthGrid"></div>
         <h2 class="slot-label" id="weekSlotLabel">This week</h2>
         <div id="weekSlot" class="weekslot"></div>
-      </div>
-      <div class="month-side">
-        <section class="card" id="goalCard">
-          <header class="card-h"><h2>This month's goals</h2><span class="pill" id="goalCount">0 / 0</span></header>
-          <ul class="tasks" id="goalList"></ul>
-          <form id="goalForm" class="dump-row" autocomplete="off"><input id="goalInput" type="text" placeholder="Add a goal for the month" aria-label="New monthly goal"><button class="btn btn-accent" type="submit">Add</button></form>
-          <p class="hint">Goals are saved in Todoist with the label <b>monthly-goal</b>, so they show up on every device.</p>
-        </section>
       </div>
     </div>
   </main>

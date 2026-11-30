@@ -407,7 +407,7 @@ input[type=text], input[type=password], select { border-radius: 12px; }
   .wk-allday { background: color-mix(in srgb, var(--accent) 10%, var(--cal)); }
 }
 
-/* ---------- Month and week together: mini month, Month view, goals, habits ---------- */
+/* ---------- Month and week together: mini month and Month view ---------- */
 .weekwrap { display: flex; flex-direction: column; gap: 10px; min-height: 0; flex: 1; }
 .seg { display: inline-flex; background: var(--surface); border: 1px solid var(--line); border-radius: 99px; padding: 2px; margin-right: 4px; }
 .seg button { border: 0; background: none; border-radius: 99px; padding: 5px 12px; font-weight: 700; color: var(--muted); cursor: pointer; }
@@ -429,9 +429,8 @@ input[type=text], input[type=password], select { border-radius: 12px; }
 .mcell.today b { background: var(--accent); color: var(--accent-ink); }
 .mini-grid .mcell:hover b { outline: 2px solid var(--accent); }
 /* month view */
-.monthview { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 14px; align-items: start; }
-.month-main, .month-side { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; min-width: 0; }
-.month-side .card { min-width: 0; }
+.monthview { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-items: start; }
+.month-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; min-width: 0; }
 .month-grid { background: var(--cal); border: 1px solid var(--line); border-radius: 20px; overflow: hidden; padding-top: 8px; }
 .month-grid .mcell { min-height: 104px; border-top: 1px solid var(--cal-line); border-left: 1px solid var(--cal-line); padding: 4px 4px 6px; cursor: pointer; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .month-grid .mcell:nth-child(7n + 1) { border-left: 0; }
@@ -444,10 +443,8 @@ input[type=text], input[type=password], select { border-radius: 12px; }
 .mitem.task { background: var(--surface); border: 1px dashed color-mix(in srgb, var(--c) 60%, var(--surface)); }
 .mmore { font-size: 10px; color: var(--muted); padding-left: 4px; }
 .agenda { display: none; }
-.month-side .card:nth-of-type(1) { --tint: var(--p-pink); }
 .habit-card { --tint: var(--p-mint); }
 .agenda { --tint: var(--p-butter); }
-.month-side .dump-row { margin-top: 8px; }
 /* habit tracker */
 .habits { overflow-x: auto; padding-bottom: 4px; }
 .hrow { display: grid; grid-template-columns: 110px repeat(var(--days, 31), 17px); gap: 3px; align-items: center; margin-bottom: 3px; width: max-content; }
@@ -460,7 +457,6 @@ input[type=text], input[type=password], select { border-radius: 12px; }
 .hcell.tdy { outline: 2px solid var(--now); outline-offset: 1px; }
 button.hcell { cursor: pointer; }
 button.hcell:hover { background: var(--p-sky); }
-@media (max-width: 1250px) { .monthview { grid-template-columns: minmax(0, 1fr); } .month-side { grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); align-items: start; } }
 @media (max-width: 900px) {
   .side .card.mini, .seg { display: none; }
   .month-grid .mcell { min-height: 52px; align-items: center; padding: 4px 0; }
@@ -468,7 +464,6 @@ button.hcell:hover { background: var(--p-sky); }
   .month-grid .mdots { display: flex; }
   .month-grid .mcell.sel { box-shadow: inset 0 0 0 2px var(--accent); border-radius: 10px; }
   .agenda { display: block; --tint: var(--p-butter); }
-  .month-side { grid-template-columns: minmax(0, 1fr); }
   .hcell, .hrow { --s: 20px; } .hrow { grid-template-columns: 96px repeat(var(--days, 31), 20px); } .hcell { width: 20px; height: 20px; }
 }
 @media (min-width: 901px) and (max-width: 1100px) { .seg { margin-right: 0; } .status { display: none; } }
@@ -501,7 +496,6 @@ button.hcell:hover { background: var(--p-sky); }
   html:not(.embed) .monthview:not([hidden]) { flex: 1; min-height: 0; align-items: stretch; }
   html:not(.embed) .month-main { display: flex; flex-direction: column; min-height: 0; gap: 8px; }
   html:not(.embed) .weekslot { flex: 1; min-height: 0; display: flex; }
-  html:not(.embed) .month-side { align-content: start; overflow-y: auto; }
   html:not(.embed) .month-grid { flex: none; padding-top: 4px; }
   html:not(.embed) .month-grid .mcell { min-height: 0; height: clamp(30px, calc((100dvh - 650px) / 5), 62px); overflow: hidden; padding: 2px 4px; gap: 1px; }
   html:not(.embed) .month-grid .mcell b { width: 20px; height: 20px; font-size: 12px; }
@@ -532,7 +526,6 @@ button.hcell:hover { background: var(--p-sky); }
 .week.tight .chk.mini { width: 10px; height: 10px; margin-top: 0; }
 
 /* ---------- iPad layout (Settings → Layout): full week + month on one screen, touch sized ---------- */
-#goalCard { --tint: var(--p-pink); }
 html.ipad body { overflow: hidden; }
 html.ipad .app { height: 100dvh; min-height: 0; gap: 12px; padding-block: 12px; }
 html.ipad .side { overflow-y: auto; min-height: 0; scrollbar-width: none; }
@@ -542,7 +535,6 @@ html.ipad .weekwrap { flex: 1; min-height: 0; }
 html.ipad .wk-scroll, html.ipad .weekslot .wk-scroll { flex: 1; height: auto; max-height: none; min-height: 0; overflow-y: auto; scrollbar-width: none; }
 html.ipad .monthview:not([hidden]) { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 html.ipad .month-main { display: flex; flex-direction: column; flex: 1; min-height: 0; gap: 8px; }
-html.ipad .month-side { display: none; }
 html.ipad .weekslot { flex: 1; min-height: 0; display: flex; }
 html.ipad .month-grid { flex: none; padding-top: 4px; }
 html.ipad .month-grid .mcell { min-height: 0; height: clamp(34px, calc((100dvh - 700px) / 5), 62px); overflow: hidden; padding: 2px 4px; gap: 1px; flex-direction: column; align-items: stretch; }
@@ -639,3 +631,52 @@ html.ipad .rz { height: 14px; }
 .dragchip { position: fixed; left: 0; top: 0; z-index: 80; pointer-events: none; max-width: 220px; padding: 7px 12px; border-radius: 12px;
   background: var(--accent); color: var(--accent-ink); font-weight: 700; font-size: 13px; box-shadow: var(--shadow); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .month-grid .mcell.over { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+
+/* ---------- Computers: the whole side panel in view, no scrolling ----------
+   Wide windows split it into two columns: planning tools on the left (clock, mini month,
+   today's three, task dump) and the lists on the right. Every card stays on screen; a long
+   list scrolls inside its own card instead of pushing the others out of view.
+   Pure CSS (order + a forced column break) so the DOM order the iPad layout relies on is untouched.
+   Narrower windows keep the single scrolling column. */
+@media (min-width: 1240px) and (min-height: 620px) {
+  html:not(.embed):not(.ipad) .side { overflow: hidden; }
+  html:not(.embed):not(.ipad) .side .hint { display: none; }
+  html:not(.embed):not(.ipad) #todayCard, html:not(.embed):not(.ipad) #meetCard,
+  html:not(.embed):not(.ipad) #overdueCard, html:not(.embed):not(.ipad) #planCard {
+    display: flex; flex-direction: column; flex: 0 1 auto; min-height: 92px;
+  }
+  html:not(.embed):not(.ipad) #overdueCard[hidden] { display: none; }
+  html:not(.embed):not(.ipad) .side > .clock, html:not(.embed):not(.ipad) .side > .mini,
+  html:not(.embed):not(.ipad) #top3Card, html:not(.embed):not(.ipad) #dumpCard { flex: none; }
+  html:not(.embed):not(.ipad) .side .tasks { flex: 1 1 auto; min-height: 0; max-height: none; overflow-y: auto; scrollbar-width: thin; }
+  html:not(.embed):not(.ipad) .side .top3 li { padding: 6px 10px; }
+}
+@media (min-width: 1240px) and (min-height: 620px) {
+  html:not(.embed):not(.ipad) .app { grid-template-columns: 600px minmax(0, 1fr); }
+  html:not(.embed):not(.ipad) .side { flex-wrap: wrap; align-content: flex-start; column-gap: 6px; }
+  html:not(.embed):not(.ipad) .side > * { width: calc(50% - 6px); order: 1; }
+  html:not(.embed):not(.ipad) #todayCard, html:not(.embed):not(.ipad) #meetCard,
+  html:not(.embed):not(.ipad) #overdueCard, html:not(.embed):not(.ipad) #planCard {
+    order: 3;
+    /* Share the column (a wrapping flex line won't shrink items, only break them onto new columns),
+       but never grow past the content, so short lists hand their space to long ones. */
+    flex: 1 1 0; max-height: max-content;
+  }
+  html:not(.embed):not(.ipad) .side::before { content: ""; order: 2; flex: 0 0 100%; width: 0; }
+}
+@media (min-width: 1600px) and (min-height: 620px) {
+  html:not(.embed):not(.ipad) .app { grid-template-columns: 640px minmax(0, 1fr); }
+}
+/* Shorter laptop screens: tighten the left column so clock, month, today's three and task dump all fit */
+@media (min-width: 1240px) and (min-height: 620px) and (max-height: 860px) {
+  html:not(.embed):not(.ipad) .side { row-gap: 8px; }
+  html:not(.embed):not(.ipad) .clock { padding: 0 2px; gap: 10px; }
+  html:not(.embed):not(.ipad) .flip span { font-size: 24px; min-width: 44px; padding: 7px 6px 5px; }
+  html:not(.embed):not(.ipad) .clock-day { font-size: 15px; }
+  html:not(.embed):not(.ipad) .side .card { padding: 8px 10px; }
+  html:not(.embed):not(.ipad) .side .card-h { margin-bottom: 2px; }
+  html:not(.embed):not(.ipad) .mini-grid .mcell { padding: 1px 0 2px; }
+  html:not(.embed):not(.ipad) .mini-grid .mcell b { width: 19px; height: 19px; font-size: 11px; }
+  html:not(.embed):not(.ipad) .side .top3 { gap: 4px; }
+  html:not(.embed):not(.ipad) .side .top3 li { padding: 3px 10px; }
+}
