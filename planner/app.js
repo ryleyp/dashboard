@@ -875,6 +875,22 @@ function monthCells(per, mini) {
       el("div", { class: "mitems" }, items.slice(0, nShow).map((it) => el("div", { class: "mitem" + (it.kind === "task" ? " task" : ""), style: `--c:${it.color}`, title: it.title, text: (it.time ? it.time.replace(":00", "").replace(" ", "").toLowerCase() + " " : "") + it.title }))));
   });
 }
+// Where the cards live depends on the screen:
+//   rails  wide computer window: planning tools left of the calendar, task lists right of it
+//   combo  iPad upright / Split View: lists first (they sit under the calendar), then quick add and the top three
+//   one    everything in a single column
+const railsOn = () => !EMBED && !IPAD && window.matchMedia("(min-width: 1240px) and (min-height: 620px)").matches;
+function placeCards() {
+  const mode = railsOn() ? "rails" : isCombo() ? "combo" : "one";
+  const side = $("side"), right = $("sideR");
+  if (side.dataset.mode === mode) return;
+  side.dataset.mode = mode;
+  const c = (id) => $(id), lists = ["todayCard", "meetCard", "overdueCard", "planCard"].map(c), tools = ["top3Card", "dumpCard"].map(c);
+  side.append(c("clockCard"), c("miniCard"));
+  if (mode === "rails") { side.append(...tools); right.append(...lists); }
+  else if (mode === "combo") side.append(...lists, c("dumpCard"), c("top3Card"));
+  else side.append(...tools, ...lists);
+}
 function renderMonth() {
   const ms = monthStart(), per = monthData();
   const name = ms.toLocaleDateString([], { month: "long", year: "numeric" });
@@ -886,13 +902,7 @@ function renderMonth() {
   mv.hidden = !on;
   const home = on ? $("weekSlot") : mv.parentNode;
   if (ww.parentNode !== home) { on ? home.append(ww) : home.insertBefore(ww, mv); S.scrolled = false; renderWeek(); }
-  // With the to-dos under the calendar, lead with the lists you schedule from; quick add and the top three follow.
-  const side = $("side"), combo = isCombo();
-  if (side.dataset.combo !== String(combo)) {
-    side.dataset.combo = String(combo);
-    if (combo) side.append($("dumpCard"), $("top3Card"));
-    else { side.insertBefore($("top3Card"), $("todayCard")); side.insertBefore($("dumpCard"), $("todayCard")); }
-  }
+  placeCards();
   if (!on) return;
   $("weekLabel").textContent = name;
   const wsd = weekStart(), wed = addDays(wsd, 6);
