@@ -44,7 +44,7 @@
       <p class="hint" id="top3Hint">Tap the star on any task to make it one of today's three.</p>
     </section>
 
-    <section class="card">
+    <section class="card" id="dumpCard">
       <header class="card-h"><h2>Task dump</h2></header>
       <form id="dumpForm" class="dump" autocomplete="off">
         <div class="dump-row">
@@ -63,14 +63,14 @@
       <p class="hint">Goes straight to Todoist. Dates, times, #projects and p1–p4 in the text work like Todoist quick add and win over the pickers.</p>
     </section>
 
-    <section class="card">
+    <section class="card" id="todayCard">
       <header class="card-h"><h2>Today's tasks</h2><span class="pill" id="todayCount">0</span></header>
       <div class="prog" id="todayProg" role="progressbar" aria-label="Today's tasks done" aria-valuemin="0" aria-valuemax="100" hidden><i></i></div>
       <p class="cheer" id="todayCheer" hidden>✿ All done for today. Nice work!</p>
       <ul class="tasks" id="todayList"></ul>
     </section>
 
-    <section class="card">
+    <section class="card" id="meetCard">
       <header class="card-h"><h2>Meetings</h2><span class="pill" id="meetCount">0</span></header>
       <ul class="tasks meets" id="meetList"></ul>
     </section>
@@ -180,10 +180,13 @@
 
     <section>
       <h3>Time blocks</h3>
-      <label class="check"><input type="checkbox" id="mirrorToggle"> Also put each time block on my Google Calendar</label>
-      <p class="hint">Blocked tasks get a time and length in Todoist. With this on, a matching busy event goes on your main calendar and stays in sync both ways: move or resize the task here or in Todoist and the event follows, complete it and the event gets a ✓, unschedule or delete it and the event is removed.</p>
+      <label class="check"><input type="checkbox" id="mirrorToggle"> Also put each time block on Google Calendar</label>
+      <p class="hint">Blocks and ✓ marks go on a separate Google calendar named <b>dashboard</b>, so you can hide them from your everyday calendar view. The planner creates it the first time (or uses one you already have with that name).</p>
+      <p class="hint">Blocked tasks get a time and length in Todoist. With this on, a matching busy event is added and stays in sync both ways: move or resize the task here or in Todoist and the event follows, complete it and the event gets a ✓, unschedule or delete it and the event is removed.</p>
       <label class="check"><input type="checkbox" id="mirrorAllToggle"> Also add tasks I give a time in Todoist itself</label>
       <p class="hint">Off: only blocks you make in Timeblock go on Google Calendar. On: every Todoist task with a time this week gets an event too.</p>
+      <label class="check"><input type="checkbox" id="logDoneToggle"> Mark finished tasks on the calendar</label>
+      <p class="hint">When a task with no time block is checked off (by you, in Todoist, or by an automation), a 5-minute ✓ mark is added starting at that moment, in the planner and on Google Calendar. Tasks checked off together share one mark that lists them. It doesn't show you as busy. Tasks that already have a time block keep it and get a ✓.</p>
       <div class="row">
         <label>Day starts <select id="hStart"></select></label>
         <label>Day ends <select id="hEnd"></select></label>

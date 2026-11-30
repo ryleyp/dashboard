@@ -28,7 +28,8 @@ const CFG = window.TIMEBLOCK_CONFIG || {};
 // The Dungeon dashboard (one folder up, same origin) already keeps the Todoist token
 // and Google client ID in "atlas.keys". Reuse them so nothing has to be entered twice.
 const ATLAS = LS.get("atlas.keys", {}) || {};
-const GOOGLE_SCOPES = "https://www.googleapis.com/auth/calendar.readonly https://www.googleapis.com/auth/calendar.events";
+// calendar.app.created lets the planner make its own "dashboard" calendar (and nothing else new).
+const GOOGLE_SCOPES = "https://www.googleapis.com/auth/calendar.readonly https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/calendar.app.created";
 const TD = "https://api.todoist.com/api/v1/";
 const GC = "https://www.googleapis.com/calendar/v3/";
 
@@ -53,6 +54,9 @@ const S = {
   weekOffset: 0, px: 52,
   selDay: null,
   mirrorAll: LS.get(K.mirrorAll, false),
+  logDone: LS.get("tb.logDone", true),
+  dashCal: LS.get("tb.dashCal", null), dashErr: false, completedOk: false,
+  logSince: LS.get("tb.logSince", null),
   mirrored: new Set(LS.get(K.mirrored, [])),
   tasks: [], projects: {}, cals: [], events: [], completed: [],
   monthCursor: null, mEvents: [], mKey: "",
@@ -138,6 +142,7 @@ async function loadTodoist() {
     S.tasks = tasks.filter((t) => !t.checked && !t.is_deleted);
     S.projects = Object.fromEntries(projects.map((p) => [p.id, p]));
     if (completed) S.completed = completed;
+    S.completedOk = !!completed;
     S.err.todoist = null; S.loaded.todoist = new Date();
     scheduleReconcile();
     S.done = new Set([...S.done].filter((id) => S.tasks.some((t) => t.id === id)));
@@ -167,8 +172,13 @@ async function loadCompleted() {
 function completedWhen(t) {
   const raw = t.due?.datetime || t.due?.date;
   if (raw && raw.length > 10) return { timed: true, start: new Date(raw), mins: taskDur(t) };
+  if (S.logDone && t.completed_at) return { timed: true, start: new Date(t.completed_at), mins: DONE_MINS, logged: true };
   return null;
 }
+// A task with no time block still leaves a mark: a short "done" block starting the moment it was checked off.
+const DONE_MINS = 5;
+// Tasks checked off within the same five minutes (an automation clearing a batch, say) share one block.
+const doneBucket = (t) => new Date(Math.floor(new Date(t.completed_at).getTime() / 300000) * 300000).toISOString();
 const isSpecialDone = (t) => isSpecial(t) || S.tasks.some((x) => x.id === t.id && isSpecial(x));
 const completedOn = (t) => (t.completed_at ? dayKey(new Date(t.completed_at)) : "");
 
@@ -226,6 +236,7 @@ async function moveTaskToDay(t, day, clearTime) {
   } catch (e) { delete S.pending[t.id]; render(); toast(e.message || "Couldn't move that task."); }
 }
 async function completeTask(t) {
+  if (S.logDone && !S.logSince) { S.logSince = new Date(Date.now() - 60000).toISOString(); LS.set("tb.logSince", S.logSince); }
   S.done.add(t.id); markTop3Done(t.id); render();
   try {
     await td(`tasks/${encodeURIComponent(t.id)}/close`, { method: "POST" });
@@ -274,11 +285,11 @@ function gInit() {
   render();
 }
 window.__gsiReady = gInit;
-function gConnect() {
+function gConnect(consent) {
   if (!S.gClientId) { openSetup(); return; }
   gInit();
   if (!S.gtc) { toast("Google sign-in is still loading. Try again in a second."); return; }
-  S.gtc.requestAccessToken({ prompt: S.gToken ? "" : "consent" });
+  S.gtc.requestAccessToken({ prompt: S.gToken && consent !== true ? "" : "consent" });
 }
 async function g(path, opts = {}) {
   if (!gReady()) throw { code: "auth", message: "Google sign-in expired." };
@@ -296,7 +307,33 @@ async function g(path, opts = {}) {
   return r.status === 204 ? null : r.json();
 }
 function calHiddenByDefault(c) { return /holiday|birthday/i.test(c.summary || "") || /#holiday|#contacts/.test(c.id); }
-function calVisible(c) { return S.hidden ? !S.hidden.includes(c.id) : !calHiddenByDefault(c); }
+// Everything in the "dashboard" calendar is drawn from Todoist already, so its events are never loaded as meetings.
+function calVisible(c) { return c.id !== S.dashCal && (S.hidden ? !S.hidden.includes(c.id) : !calHiddenByDefault(c)); }
+
+// Time blocks and finished-task marks go on a separate Google calendar named "dashboard", so they can be hidden
+// from the everyday calendar view. An existing calendar with that name is reused; otherwise one is created.
+const DASH_NAME = "dashboard";
+const dashId = () => S.dashCal || "primary";
+const dashEvents = () => `calendars/${encodeURIComponent(dashId())}/events`;
+let dashBusy = null, dashTried = false;
+function ensureDashCal() {
+  if (dashBusy) return dashBusy;
+  return (dashBusy = (async () => {
+    const mine = (c) => /^(owner|writer)$/.test(c.accessRole || "");
+    const found = S.cals.find((c) => c.id === S.dashCal && mine(c)) || S.cals.find((c) => (c.summary || "").trim().toLowerCase() === DASH_NAME && mine(c));
+    if (found) { S.dashErr = false; if (S.dashCal !== found.id) { S.dashCal = found.id; LS.set("tb.dashCal", found.id); } return; }
+    // Remembered but missing from the list (hidden in Google's settings, say): keep using it if it still exists.
+    if (S.dashCal) { try { const c = await g(`calendars/${encodeURIComponent(S.dashCal)}`); if (c?.id) { S.dashErr = false; return; } } catch {} }
+    S.dashCal = null; LS.del("tb.dashCal");
+    if (dashTried) return;
+    dashTried = true;
+    try {
+      const c = await g("calendars", { json: { summary: DASH_NAME, description: "Time blocks and finished tasks from your planner. Hide this calendar to keep them out of your everyday view." } });
+      S.dashCal = c.id; LS.set("tb.dashCal", c.id); S.dashErr = false;
+      S.cals.push({ ...c, accessRole: "owner" });
+    } catch { S.dashErr = true; }
+  })().finally(() => { dashBusy = null; }));
+}
 
 async function loadGoogle() {
   if (!gReady()) { render(); return; }
@@ -304,6 +341,7 @@ async function loadGoogle() {
   try {
     const list = await g("users/me/calendarList?minAccessRole=reader&maxResults=250");
     S.cals = (list.items || []).filter((c) => !c.deleted).sort((a, b) => (b.primary ? 1 : 0) - (a.primary ? 1 : 0) || (a.summaryOverride || a.summary || "").localeCompare(b.summaryOverride || b.summary || ""));
+    if (S.mirror) await ensureDashCal();
     const ws = weekStart(), we = addDays(ws, 7);
     const q = `timeMin=${encodeURIComponent(ws.toISOString())}&timeMax=${encodeURIComponent(we.toISOString())}&singleEvents=true&orderBy=startTime&maxResults=250`;
     const vis = S.cals.filter(calVisible);
@@ -357,13 +395,15 @@ function rememberMirrored(id, on) {
   on ? S.mirrored.add(String(id)) : S.mirrored.delete(String(id));
   LS.set(K.mirrored, [...S.mirrored].slice(-500));
 }
+const byTask = (cal, id) => g(`calendars/${encodeURIComponent(cal)}/events?privateExtendedProperty=${encodeURIComponent("todoistTaskId=" + id)}&maxResults=5`).then((j) => (j.items || []).find((e) => e.status !== "cancelled"));
+const moveToDash = (ev) => g(`calendars/primary/events/${encodeURIComponent(ev.id)}/move?destination=${encodeURIComponent(dashId())}`, { method: "POST" });
 function mirrorBlock(t, start, mins, { reload = true } = {}) {
   return withMirrorLock(String(t.id), async () => {
-    const found = await g(`calendars/primary/events?privateExtendedProperty=${encodeURIComponent("todoistTaskId=" + t.id)}&maxResults=5`);
     const body = mirrorBody(t, start, mins, false);
-    const existing = (found.items || []).find((e) => e.status !== "cancelled");
-    if (existing) await g(`calendars/primary/events/${encodeURIComponent(existing.id)}`, { method: "PATCH", json: body });
-    else await g("calendars/primary/events", { json: body });
+    let existing = await byTask(dashId(), t.id);
+    if (!existing && dashId() !== "primary") { const old = await byTask("primary", t.id); if (old) { await moveToDash(old); existing = old; } }
+    if (existing) await g(`${dashEvents()}/${encodeURIComponent(existing.id)}`, { method: "PATCH", json: body });
+    else await g(dashEvents(), { json: body });
     rememberMirrored(t.id, true);
     if (reload) loadGoogle();
   });
@@ -379,16 +419,21 @@ async function reconcileMirrors() {
   try {
     const ws = weekStart(), we = addDays(ws, 7);
     const q = `timeMin=${encodeURIComponent(ws.toISOString())}&timeMax=${encodeURIComponent(we.toISOString())}&singleEvents=true&maxResults=250`;
-    const evs = ((await g(`calendars/primary/events?${q}`)).items || []).filter((e) => e.status !== "cancelled" && e.extendedProperties?.private?.todoistTaskId);
+    const ours = (e) => e.status !== "cancelled" && (e.extendedProperties?.private?.todoistTaskId || e.extendedProperties?.private?.tbDone);
+    const ops = [];
+    // Blocks made before the "dashboard" calendar existed still sit on the main calendar: move them over.
+    if (dashId() !== "primary") for (const ev of ((await g(`calendars/primary/events?${q}`)).items || []).filter(ours)) ops.push(() => moveToDash(ev));
+    const evs = ((await g(`${dashEvents()}?${q}`)).items || []).filter(ours);
     const open = new Map(S.tasks.map((t) => [String(t.id), t]));
     const done = new Map(S.completed.map((t) => [String(t.id), t]));
-    const seen = new Set();
-    const ops = [];
+    const seen = new Set(), logged = new Map();
     for (const ev of evs) {
-      const id = String(ev.extendedProperties.private.todoistTaskId);
+      const pv = ev.extendedProperties.private;
+      const path = `${dashEvents()}/${encodeURIComponent(ev.id)}`;
+      if (pv.tbDone) { logged.set(pv.tbDone, { ev, path }); continue; }
+      const id = String(pv.todoistTaskId);
       seen.add(id);
       if (S.pending[id] || mirrorLocks.has(id)) continue;
-      const path = `calendars/primary/events/${encodeURIComponent(ev.id)}`;
       const t = open.get(id);
       if (t) {
         const w = taskWhen(t);
@@ -418,7 +463,37 @@ async function reconcileMirrors() {
       const w = taskWhen(t); if (!w?.timed || w.start < ws || w.start >= we) continue;
       if (S.mirrorAll || S.mirrored.has(id)) ops.push(() => mirrorBlock(t, w.start, w.mins, { reload: false }));
     }
-    for (const op of ops.slice(0, 25)) { try { await op(); changed++; } catch {} }
+    // Finished tasks that had no time block: a five-minute mark from the moment they were checked off, wherever that
+    // happened (here, in Todoist, or by an automation). Tasks finished together share one mark that lists them all.
+    if (S.logDone && S.completedOk) {
+      if (!S.logSince) { S.logSince = new Date().toISOString(); LS.set("tb.logSince", S.logSince); }
+      const groups = new Map();
+      for (const c of S.completed) {
+        if (!c.completed_at || c.completed_at < S.logSince || isSpecialDone(c)) continue;
+        const raw = c.due?.datetime || c.due?.date; if (raw && raw.length > 10) continue;
+        const at = new Date(c.completed_at); if (at < ws || at >= we) continue;
+        const k = doneBucket(c); (groups.get(k) || groups.set(k, []).get(k)).push(c);
+      }
+      for (const [k, list] of groups) {
+        list.sort((a, b) => String(a.completed_at).localeCompare(String(b.completed_at)));
+        const ids = list.map((c) => c.id).join(",").slice(0, 900);
+        const start = new Date(list[0].completed_at);
+        const names = list.map((c) => c.content);
+        const body = {
+          summary: list.length === 1 ? "✓ " + names[0] : (`✓ ${list.length} tasks: ` + names.join(", ")).slice(0, 140),
+          description: names.map((n) => "✓ " + n).join("\n") + "\n\nChecked off in Todoist.",
+          start: { dateTime: start.toISOString() }, end: { dateTime: new Date(start.getTime() + DONE_MINS * 60000).toISOString() },
+          extendedProperties: { private: { tbDone: k, tbIds: ids } },
+          reminders: { useDefault: false }, transparency: "transparent",
+        };
+        const have = logged.get(k);
+        if (!have) ops.push(() => g(dashEvents(), { json: body }));
+        else if (have.ev.extendedProperties.private.tbIds !== ids || have.ev.summary !== body.summary) ops.push(() => g(have.path, { method: "PATCH", json: body }));
+      }
+      // A mark whose tasks were all reopened has nothing left to show.
+      for (const [k, have] of logged) if (!groups.has(k) && k >= S.logSince) ops.push(() => g(have.path, { method: "DELETE" }));
+    }
+    for (const op of ops.slice(0, 30)) { try { await op(); changed++; } catch {} }
   } catch { /* the next refresh will try again */ }
   reconciling = false;
   if (changed) { setStatusNote(`Synced ${changed} block${changed === 1 ? "" : "s"} to Google Calendar`); loadGoogle(); }
@@ -540,6 +615,7 @@ function renderLegend() {
   if (!gReady() || !S.cals.length) { box.hidden = true; return; }
   box.hidden = false;
   for (const c of S.cals) {
+    if (c.id === S.dashCal) continue;
     const on = calVisible(c);
     box.append(el("button", { class: "legend-chip" + (on ? "" : " off"), "aria-pressed": on ? "true" : "false", title: on ? "Hide this calendar" : "Show this calendar",
       onclick: () => setCalVisible(c, !on) }, el("i", { class: "dot", style: `background:${c.backgroundColor || "#888"}` }), (c.summaryOverride || c.summary || c.id)));
@@ -591,6 +667,7 @@ function renderBanner() {
   if (!S.gClientId) msgs.push([ "Google Calendar isn't set up yet.", "Set up", openSetup ]);
   else if (!gReady()) msgs.push([ S.gToken === null && S.loaded.google ? "Google sign-in expired." : "Google Calendar isn't connected on this device.", "Connect Google", gConnect ]);
   else if (S.err.google) msgs.push([ S.err.google.message, "Retry", loadGoogle ]);
+  else if (S.mirror && S.dashErr) msgs.push([ "Time blocks are going on your main calendar for now. Reconnect Google once so the planner can make a “dashboard” calendar for them.", "Reconnect Google", () => { dashTried = false; gConnect(true); } ]);
   for (const [text, label, fn] of msgs) b.append(el("span", { text }), el("button", { class: "btn small", text: label, onclick: fn }));
   b.hidden = !msgs.length;
 }
@@ -599,7 +676,9 @@ function renderBanner() {
 const isNarrow = () => window.matchMedia("(max-width: 900px)").matches;
 const fitHours = () => IPAD || (window.matchMedia("(min-width: 901px) and (min-height: 620px)").matches && !EMBED);
 // Phones show one day, tablets three, anything wider the whole week.
-const visibleDays = () => (IPAD ? 7 : window.matchMedia("(max-width: 600px)").matches ? 1 : isNarrow() ? 3 : 7);
+// iPad held upright or in Split View: calendar on top, to-dos underneath, both on screen at once.
+const isCombo = () => IPAD && isNarrow();
+const visibleDays = () => (IPAD ? (window.matchMedia("(max-width: 480px)").matches ? 3 : 7) : window.matchMedia("(max-width: 600px)").matches ? 1 : isNarrow() ? 3 : 7);
 function layoutLanes(items) {
   items.sort((a, b) => a.s - b.s || b.e - a.e);
   let cluster = [], clusterEnd = -1;
@@ -646,20 +725,27 @@ function renderWeek() {
     } else per[k].allday.push({ kind: "task", t });
   }
   const openIds = new Set(S.tasks.map((t) => String(t.id)));
+  const doneGroups = {};
   for (const t of S.completed) {
     if (isSpecialDone(t)) continue;
     const w = completedWhen(t); if (!w) continue;
     const k = dayKey(w.start); if (!per[k]) continue;
     const twin = S.tasks.find((x) => String(x.id) === String(t.id));
-    if (twin && (twin.due?.datetime || twin.due?.date) === (t.due?.datetime || t.due?.date)) continue;
+    if (!w.logged && twin && (twin.due?.datetime || twin.due?.date) === (t.due?.datetime || t.due?.date)) continue;
     // A repeating task that's already moved on: show this occurrence as done where it was blocked.
+    if (w.logged) { const b = doneBucket(t); (doneGroups[b] = doneGroups[b] || []).push(t); continue; }
     const s = w.start.getHours() * 60 + w.start.getMinutes();
     per[k].timed.push({ kind: "done", t, s, e: Math.min(s + w.mins, 24 * 60), start: w.start, mins: w.mins });
     per[k].taskMins += w.mins; if (!openIds.has(String(t.id))) blockedIds.add(String(t.id));
   }
+  for (const list of Object.values(doneGroups)) {
+    list.sort((a, b) => String(a.completed_at).localeCompare(String(b.completed_at)));
+    const start = new Date(list[0].completed_at), k = dayKey(start), s = start.getHours() * 60 + start.getMinutes();
+    if (per[k]) per[k].timed.push({ kind: "done", t: list[0], list, s, e: Math.min(s + DONE_MINS, 24 * 60), start, mins: DONE_MINS });
+  }
   for (const ev of S.events) {
     const mirrorId = ev.extendedProperties?.private?.todoistTaskId;
-    if (mirrorId && blockedIds.has(String(mirrorId))) continue;
+    if (ev.extendedProperties?.private?.tbDone || (mirrorId && blockedIds.has(String(mirrorId)))) continue;
     const color = ev._cal.backgroundColor || "#4073ff";
     const declined = (ev.attendees || []).some((a) => a.self && a.responseStatus === "declined");
     if (ev.start?.date) {
@@ -718,8 +804,11 @@ function renderWeek() {
             el("span", { text: it.t.content })),
           h > 30 ? el("div", { class: "b-time", text: `${fmtTime(it.start)} · ${fmtDur(it.mins)}` }) : null);
         wireDrag(b, it.t); wireResize(b, it); col.append(b);
+      } else if (it.kind === "done" && it.list?.length > 1) {
+        col.append(el("div", { class: "blk task-blk done logged", style: `${style};--c:var(--accent)`, title: it.list.map((x) => "✓ " + x.content).join("\n"), onclick: (ev) => openDonePop(it, ev.currentTarget) },
+          el("div", { class: "b-title" }, el("span", { text: `✓ ${it.list.length} done` }))));
       } else if (it.kind === "done") {
-        col.append(el("div", { class: "blk task-blk done", style: `${style};--c:${projColor(it.t)}`, title: `${it.t.content} (done)` },
+        col.append(el("div", { class: "blk task-blk done" + (completedWhen(it.t)?.logged ? " logged" : ""), style: `${style};--c:${projColor(it.t)}`, title: `${it.t.content} (done)` },
           el("div", { class: "b-title" },
             el("button", { class: "chk mini on", "aria-label": `Reopen ${it.t.content}`, title: "Mark not done", onclick: (ev) => { ev.stopPropagation(); reopenTask(it.t); } }),
             el("span", { text: it.t.content })),
@@ -787,7 +876,7 @@ function monthCells(per, mini) {
     const dots = el("span", { class: "mdots" }, items.slice(0, 4).map((it) => el("i", { class: it.kind === "task" ? "ring" : "", style: `--c:${it.color}` })));
     if (mini) return el("button", { type: "button", class: cls, "aria-label": label, onclick: () => { if (!inMonthView()) S.monthCursor = null; gotoDay(k, false); } }, el("b", { text: d.getDate() }), dots);
     return el("div", { class: cls, "data-day": k, role: "button", tabindex: "0", "aria-label": label,
-      onclick: () => gotoDay(k, false),
+      onclick: () => gotoDay(k, isCombo()),
       onkeydown: (e) => { if (e.key === "Enter") gotoDay(k, false); } },
       el("div", { class: "mhead" }, el("b", { text: d.getDate() }), items.length > nShow ? el("span", { class: "mmore", text: `+${items.length - nShow}` }) : null), dots,
       el("div", { class: "mitems" }, items.slice(0, nShow).map((it) => el("div", { class: "mitem" + (it.kind === "task" ? " task" : ""), style: `--c:${it.color}`, title: it.title, text: (it.time ? it.time.replace(":00", "").replace(" ", "").toLowerCase() + " " : "") + it.title }))));
@@ -807,6 +896,13 @@ function renderMonth() {
   // On the iPad layout the goals live with the task lists, so the calendar keeps the full width.
   const gc = $("goalCard"), gHome = IPAD ? $("side") : mv.querySelector(".month-side");
   if (gc.parentNode !== gHome) gHome.append(gc);
+  // With the to-dos under the calendar, lead with the lists you schedule from; quick add and the top three follow.
+  const side = $("side"), combo = isCombo();
+  if (side.dataset.combo !== String(combo)) {
+    side.dataset.combo = String(combo);
+    if (combo) { side.append($("dumpCard"), $("top3Card")); if (IPAD) side.append(gc); }
+    else { side.insertBefore($("top3Card"), $("todayCard")); side.insertBefore($("dumpCard"), $("todayCard")); }
+  }
   renderGoals(ms);
   if (!on) return;
   $("weekLabel").textContent = name;
@@ -836,13 +932,66 @@ $("goalForm").addEventListener("submit", async (e) => { e.preventDefault(); cons
 
 // ---------- drag and drop ----------
 let dragTask = null;
+const dragDur = (t) => (taskWhen(t)?.timed ? taskWhen(t).mins : S.durs[t.id] || 60); // a fresh block is one hour
+function clearDragMarks() { document.querySelectorAll(".ghost").forEach((g) => g.remove()); document.querySelectorAll(".over").forEach((c) => c.classList.remove("over")); }
+function showGhost(col, clientY, t) {
+  const m = slotFromEvent(col, { clientY }), dur = dragDur(t);
+  let gh = col.querySelector(".ghost");
+  if (!gh) { clearDragMarks(); gh = el("div", { class: "ghost" }); col.append(gh); }
+  gh.style.top = ((m - S.hours.start * 60) / 60) * S.px + "px";
+  gh.style.height = (dur / 60) * S.px - 2 + "px";
+  gh.textContent = fmtTime(new Date(2000, 0, 1, 0, m));
+  col.classList.add("over");
+}
+function dropOnSlot(col, clientY, t) {
+  const start = parseDay(col.dataset.day); start.setMinutes(slotFromEvent(col, { clientY }));
+  scheduleTask(t, start, dragDur(t));
+}
 function wireDrag(node, t) {
   node.addEventListener("dragstart", (e) => {
     dragTask = t; node.classList.add("dragging");
     e.dataTransfer.effectAllowed = "move";
     try { e.dataTransfer.setData("text/plain", String(t.id)); } catch {}
   });
-  node.addEventListener("dragend", () => { node.classList.remove("dragging"); dragTask = null; document.querySelectorAll(".ghost").forEach((g) => g.remove()); document.querySelectorAll(".over").forEach((c) => c.classList.remove("over")); });
+  node.addEventListener("dragend", () => { node.classList.remove("dragging"); dragTask = null; clearDragMarks(); });
+  wireTouchDrag(node, t);
+}
+// Touch screens: press and hold a task for a moment, then slide it onto a time slot (or a day) and let go.
+function wireTouchDrag(node, t) {
+  let st = null;
+  const target = (x, y) => { const e = document.elementFromPoint(x, y); return { col: e?.closest(".col[data-day]"), cell: e?.closest(".wk-allday .cell[data-day], .month-grid .mcell[data-day]") }; };
+  const place = (x, y) => { st.chip.style.transform = `translate(${Math.round(x + 12)}px, ${Math.round(y - 44)}px)`; };
+  node.addEventListener("touchstart", (e) => {
+    if (e.touches.length !== 1 || e.target.closest("button, a, input, select, .rz")) return;
+    const p = e.touches[0];
+    const mine = (st = { x: p.clientX, y: p.clientY, on: false });
+    st.timer = setTimeout(() => {
+      if (st !== mine) return;
+      st.on = true; dragTask = t; node.classList.add("dragging"); closePop();
+      st.chip = el("div", { class: "dragchip", text: t.content }); document.body.append(st.chip); place(st.x, st.y);
+      try { navigator.vibrate?.(8); } catch {}
+    }, 300);
+  }, { passive: true });
+  node.addEventListener("touchmove", (e) => {
+    if (!st) return;
+    const p = e.touches[0];
+    if (!st.on) { if (Math.hypot(p.clientX - st.x, p.clientY - st.y) > 9) { clearTimeout(st.timer); st = null; } return; }
+    e.preventDefault(); place(p.clientX, p.clientY);
+    const { col, cell } = target(p.clientX, p.clientY);
+    if (col) showGhost(col, p.clientY, t); else { clearDragMarks(); if (cell) cell.classList.add("over"); }
+  }, { passive: false });
+  const end = (e) => {
+    const cur = st; st = null; if (!cur) return;
+    clearTimeout(cur.timer); if (!cur.on) return;
+    cur.chip.remove(); node.classList.remove("dragging"); dragTask = null;
+    const p = e.changedTouches[0], { col, cell } = target(p.clientX, p.clientY);
+    clearDragMarks();
+    if (e.type !== "touchend") return;
+    e.preventDefault();
+    if (col) dropOnSlot(col, p.clientY, t); else if (cell) moveTaskToDay(t, cell.dataset.day);
+  };
+  node.addEventListener("touchend", end); node.addEventListener("touchcancel", end);
+  node.addEventListener("contextmenu", (e) => { if (st) e.preventDefault(); });
 }
 // Drag the bottom edge of a block to make it longer or shorter (mouse, pen or finger), in 15-minute steps.
 let resizing = false;
@@ -878,24 +1027,9 @@ function slotFromEvent(col, e, floor) {
   return Math.max(S.hours.start * 60, Math.min(mins, S.hours.end * 60 - 15));
 }
 function wireSlotDrop(col, k) {
-  col.addEventListener("dragover", (e) => {
-    if (!dragTask) return; e.preventDefault();
-    const m = slotFromEvent(col, e), dur = taskWhen(dragTask)?.mins || S.durs[dragTask.id] || 60;
-    let gh = col.querySelector(".ghost");
-    if (!gh) { gh = el("div", { class: "ghost" }); col.append(gh); }
-    gh.style.top = ((m - S.hours.start * 60) / 60) * S.px + "px";
-    gh.style.height = (dur / 60) * S.px - 2 + "px";
-    gh.textContent = fmtTime(new Date(2000, 0, 1, 0, m));
-    col.classList.add("over");
-  });
+  col.addEventListener("dragover", (e) => { if (!dragTask) return; e.preventDefault(); showGhost(col, e.clientY, dragTask); });
   col.addEventListener("dragleave", (e) => { if (!col.contains(e.relatedTarget)) { col.querySelector(".ghost")?.remove(); col.classList.remove("over"); } });
-  col.addEventListener("drop", (e) => {
-    if (!dragTask) return; e.preventDefault();
-    const t = dragTask, m = slotFromEvent(col, e);
-    col.querySelector(".ghost")?.remove(); col.classList.remove("over");
-    const start = parseDay(k); start.setMinutes(m);
-    scheduleTask(t, start, taskWhen(t)?.timed ? taskWhen(t).mins : S.durs[t.id] || 60);
-  });
+  col.addEventListener("drop", (e) => { if (!dragTask) return; e.preventDefault(); const t = dragTask; clearDragMarks(); dropOnSlot(col, e.clientY, t); });
 }
 function wireDayDrop(cell, k) {
   cell.addEventListener("dragover", (e) => { if (!dragTask) return; e.preventDefault(); cell.classList.add("over"); });
@@ -988,6 +1122,15 @@ function openSlotPop(k, mins, e) {
   document.body.append(a); placePop(a); a.remove();
 }
 
+function openDonePop(it, anchor) {
+  fillPop(
+    el("h3", { text: `${it.list.length} tasks checked off` }),
+    el("div", { class: "meta", text: `${it.start.toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" })}, ${fmtTime(it.start)}` }),
+    el("ul", { class: "tasks" }, it.list.map((t) => el("li", { class: "task done" },
+      el("button", { class: "chk on", "aria-label": `Reopen ${t.content}`, title: "Mark not done", onclick: () => { closePop(); reopenTask(t); } }),
+      el("div", { class: "t-title", text: t.content }), el("span")))));
+  placePop(anchor);
+}
 function openEventPop(ev, anchor) {
   const allDay = !!ev.start?.date;
   const when = allDay
@@ -1038,6 +1181,7 @@ function openSettings() {
   const list = $("calList"); list.replaceChildren();
   if (!S.cals.length) list.append(el("p", { class: "hint", text: gReady() ? "No calendars found." : "Connect Google Calendar to choose calendars." }));
   for (const c of S.cals) {
+    if (c.id === S.dashCal) continue;
     const id = "cal_" + c.id.replace(/[^a-z0-9]/gi, "_").slice(0, 60);
     const cb = el("input", { type: "checkbox", id, checked: calVisible(c), onchange: () => setCalVisible(c, cb.checked) });
     list.append(el("label", { class: "check", for: id }, cb, el("i", { class: "dot", style: `background:${c.backgroundColor || "#888"}` }), (c.summaryOverride || c.summary || c.id) + (c.primary ? " (main)" : "")));
@@ -1045,6 +1189,7 @@ function openSettings() {
   $("layoutSel").value = IPAD ? "ipad" : "auto";
   $("mirrorToggle").checked = !!S.mirror;
   $("mirrorAllToggle").checked = !!S.mirrorAll; $("mirrorAllToggle").disabled = !S.mirror;
+  $("logDoneToggle").checked = !!S.logDone;
   const hs = $("hStart"), he = $("hEnd");
   hs.replaceChildren(...[...Array(13)].map((_, h) => el("option", { value: h, selected: h === S.hours.start, text: fmtHour(h) })));
   he.replaceChildren(...[...Array(12)].map((_, i) => { const h = 13 + i; return el("option", { value: h, selected: h === S.hours.end, text: h === 24 ? "Midnight" : fmtHour(h) }); }));
@@ -1059,6 +1204,7 @@ $("layoutSel").addEventListener("change", (e) => {
   IPAD = e.target.value === "ipad"; LS.set("tb.layout", e.target.value);
   document.documentElement.classList.toggle("ipad", IPAD); S.scrolled = false; lastDays = visibleDays(); render();
 });
+$("logDoneToggle").addEventListener("change", (e) => { S.logDone = e.target.checked; LS.set("tb.logDone", S.logDone); render(); scheduleReconcile(); });
 $("mirrorAllToggle").addEventListener("change", (e) => { S.mirrorAll = e.target.checked; LS.set(K.mirrorAll, S.mirrorAll); scheduleReconcile(); });
 $("hStart").addEventListener("change", (e) => { S.hours.start = +e.target.value; LS.set(K.hours, S.hours); S.scrolled = false; render(); });
 $("hEnd").addEventListener("change", (e) => { S.hours.end = +e.target.value; LS.set(K.hours, S.hours); render(); });
@@ -1094,7 +1240,7 @@ $("dumpForm").addEventListener("submit", async (e) => {
 // sidebar lists accept drops too (drop on "No date" isn't supported by the API without clearing the date, so we only allow the grid)
 let lastDays = visibleDays();
 let rzT = null;
-window.addEventListener("resize", () => { clearTimeout(rzT); rzT = setTimeout(() => { lastDays = visibleDays(); renderWeek(); }, 120); });
+window.addEventListener("resize", () => { clearTimeout(rzT); rzT = setTimeout(() => { lastDays = visibleDays(); render(); }, 120); });
 
 // Phone: swipe the calendar left or right to change day (crossing into the next or previous week as needed).
 function shiftDay(delta) {
@@ -1121,7 +1267,7 @@ function setView(v) {
   renderWeek(); renderMonth();
 }
 document.querySelectorAll(".mtabs button, .seg button").forEach((b) => b.addEventListener("click", () => setView(b.dataset.view)));
-setView(LS.get("tb.view", "cal"));
+setView(IPAD && LS.get("tb.view", "cal") === "tasks" ? "cal" : LS.get("tb.view", "cal"));
 if ("serviceWorker" in navigator && !EMBED) navigator.serviceWorker.register("../sw.js", { scope: "../" }).catch(() => {});
 
 function refreshAll() { loadTodoist(); loadGoogle(); }
@@ -1132,7 +1278,7 @@ async function reloadCompleted() {
 let lastRefresh = Date.now();
 document.addEventListener("visibilitychange", () => { if (!document.hidden && Date.now() - lastRefresh > 60000) { lastRefresh = Date.now(); refreshAll(); } });
 setInterval(() => { renderClock(); if (!document.hidden && Date.now() - lastRefresh > 5 * 60000) { lastRefresh = Date.now(); refreshAll(); } }, 15000);
-setInterval(() => { if (!document.hidden && !resizing) renderWeek(); }, 60000);
+setInterval(() => { if (!document.hidden && !resizing && !dragTask) renderWeek(); }, 60000);
 
 // boot
 render();
