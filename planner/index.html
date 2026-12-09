@@ -17,10 +17,10 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500&family=Geist:wght@400;500&family=Geist+Mono:wght@400;500&display=swap">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=20261209b">
 </head>
 <body>
-<svg class="sprite" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+<svg class="sprite" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute;width:0;height:0;overflow:hidden">
   <!-- lucide-static 0.468.0, ISC license -->
   <symbol id="i-chevron-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
   <symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
@@ -46,7 +46,7 @@
     <section class="card mini" aria-label="Month at a glance">
       <header class="card-h">
         <h2 id="miniLabel">Month</h2>
-        <span class="nav"><button class="btn btn-ghost icon" id="miniPrev" aria-label="Previous month"><svg class="i" aria-hidden="true"><use href="#i-chevron-left"/></svg></button><button class="btn btn-ghost icon" id="miniNext" aria-label="Next month"><svg class="i" aria-hidden="true"><use href="#i-chevron-right"/></svg></button></span>
+        <span class="nav"><button class="btn btn-ghost icon" id="miniPrev" aria-label="Previous month"><svg class="i" aria-hidden="true" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><use href="#i-chevron-left"/></svg></button><button class="btn btn-ghost icon" id="miniNext" aria-label="Next month"><svg class="i" aria-hidden="true" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><use href="#i-chevron-right"/></svg></button></span>
       </header>
       <div class="mgrid mini-grid" id="miniGrid"></div>
     </section>
@@ -104,9 +104,9 @@
   <main class="main">
     <header class="topbar">
       <div class="nav">
-        <button class="btn btn-ghost icon" id="prevWeek" aria-label="Previous week"><svg class="i" aria-hidden="true"><use href="#i-chevron-left"/></svg></button>
+        <button class="btn btn-ghost icon" id="prevWeek" aria-label="Previous week"><svg class="i" aria-hidden="true" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><use href="#i-chevron-left"/></svg></button>
         <button class="btn btn-ghost" id="thisWeek">Today</button>
-        <button class="btn btn-ghost icon" id="nextWeek" aria-label="Next week"><svg class="i" aria-hidden="true"><use href="#i-chevron-right"/></svg></button>
+        <button class="btn btn-ghost icon" id="nextWeek" aria-label="Next week"><svg class="i" aria-hidden="true" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><use href="#i-chevron-right"/></svg></button>
         <h1 id="weekLabel">This week</h1>
       </div>
       <div class="nav">
@@ -115,8 +115,8 @@
           <button type="button" data-view="cal" aria-pressed="true">Week</button>
           <button type="button" data-view="month" aria-pressed="false">Month</button>
         </span>
-        <button class="btn btn-ghost" id="refreshBtn" aria-label="Refresh"><span class="ico"><svg class="i" aria-hidden="true"><use href="#i-refresh-cw"/></svg></span><span class="lbl">Refresh</span></button>
-        <button class="btn btn-ghost" id="settingsBtn" aria-label="Settings"><span class="ico"><svg class="i" aria-hidden="true"><use href="#i-settings"/></svg></span><span class="lbl">Settings</span></button>
+        <button class="btn btn-ghost" id="refreshBtn" aria-label="Refresh"><span class="ico"><svg class="i" aria-hidden="true" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><use href="#i-refresh-cw"/></svg></span><span class="lbl">Refresh</span></button>
+        <button class="btn btn-ghost" id="settingsBtn" aria-label="Settings"><span class="ico"><svg class="i" aria-hidden="true" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><use href="#i-settings"/></svg></span><span class="lbl">Settings</span></button>
       </div>
     </header>
     <div class="legend" id="legend" hidden></div>
@@ -216,16 +216,16 @@
 </dialog>
 
 <nav class="mtabs" aria-label="Switch view">
-  <button type="button" data-view="cal" aria-pressed="true"><svg class="i" aria-hidden="true"><use href="#i-calendar-days"/></svg>Calendar</button>
-  <button type="button" data-view="month" aria-pressed="false"><svg class="i" aria-hidden="true"><use href="#i-calendar"/></svg>Month</button>
-  <button type="button" data-view="tasks" aria-pressed="false"><svg class="i" aria-hidden="true"><use href="#i-list-checks"/></svg>Tasks <b class="badge" id="tasksBadge" hidden>0</b></button>
+  <button type="button" data-view="cal" aria-pressed="true"><svg class="i" aria-hidden="true" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><use href="#i-calendar-days"/></svg>Calendar</button>
+  <button type="button" data-view="month" aria-pressed="false"><svg class="i" aria-hidden="true" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><use href="#i-calendar"/></svg>Month</button>
+  <button type="button" data-view="tasks" aria-pressed="false"><svg class="i" aria-hidden="true" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><use href="#i-list-checks"/></svg>Tasks <b class="badge" id="tasksBadge" hidden>0</b></button>
 </nav>
 
 <div class="pop" id="pop" hidden></div>
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-<script src="config.js"></script>
+<script src="config.js?v=20261209b"></script>
 <script src="https://accounts.google.com/gsi/client" async defer onload="window.__gsiReady && window.__gsiReady()"></script>
-<script src="app.js"></script>
+<script src="app.js?v=20261209b"></script>
 </body>
 </html>

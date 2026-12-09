@@ -91,6 +91,8 @@ const SVGNS = "http://www.w3.org/2000/svg";
 function icon(name, cls) {
   const s = document.createElementNS(SVGNS, "svg");
   s.setAttribute("class", "i" + (cls ? " " + cls : "")); s.setAttribute("aria-hidden", "true");
+  // Sized and stroked here too, so an icon never balloons if the stylesheet is missing or out of date.
+  for (const [k, v] of [["width", 16], ["height", 16], ["fill", "none"], ["stroke", "currentColor"], ["stroke-width", 1.5], ["stroke-linecap", "round"], ["stroke-linejoin", "round"]]) s.setAttribute(k, v);
   const u = document.createElementNS(SVGNS, "use"); u.setAttribute("href", "#i-" + name); s.append(u);
   return s;
 }
