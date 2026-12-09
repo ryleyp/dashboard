@@ -522,10 +522,12 @@
   }
 
   /* ---------- Portals ---------- */
+  // Bookmarks also arrive from the synced Drive file, so only web links are ever made clickable.
+  function safeLink(u) { try { const x = new URL(String(u).includes("://") ? u : "https://" + u); return /^https?:$/.test(x.protocol) ? x.href : "#"; } catch (e) { return "#"; } }
   function renderPortals() {
     const g = $("portalgrid"); g.innerHTML = "";
     state.bookmarks.forEach((b, i) => {
-      const a = document.createElement("a"); a.className = "portal"; a.href = b.u; a.target = "_blank"; a.rel = "noopener"; a.title = b.u;
+      const a = document.createElement("a"); a.className = "portal"; a.href = safeLink(b.u); a.target = "_blank"; a.rel = "noopener"; a.title = b.u;
       a.innerHTML = '<span class="seal">' + esc((b.n || "?").trim().charAt(0).toUpperCase()) + '</span><span class="nm">' + esc(b.n) + '</span><button class="rm" type="button" aria-label="Close this portal">&times;</button>';
       a.querySelector(".rm").addEventListener("click", (ev) => { ev.preventDefault(); ev.stopPropagation(); state.bookmarks.splice(i, 1); save(); renderPortals(); });
       g.appendChild(a);
