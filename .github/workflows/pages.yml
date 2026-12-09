@@ -1,4 +1,4 @@
-name: Deploy Atlas to GitHub Pages
+name: Deploy Timeblock to GitHub Pages
 
 on:
   push:

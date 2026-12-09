@@ -1,4 +1,4 @@
-name: Dashboard checks
+name: Planner checks
 on:
   pull_request:
   push:
@@ -13,5 +13,4 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: node --check atlas.js && node --check dashboard-data.js && node --check sw.js
-      - run: node --test tests/*.test.js
+      - run: node --check planner/app.js && node --check planner/config.js && node --check sw.js

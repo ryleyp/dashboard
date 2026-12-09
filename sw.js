@@ -1,6 +1,6 @@
-/* Ryley's Atlas service worker: network first for the app shell, cache as a fallback when offline. */
-const CACHE = "atlas-v19";
-const SHELL = ["./", "./index.html", "./planner/", "./planner/index.html", "./planner/style.css", "./planner/app.js", "./planner/config.js", "./planner/manifest.webmanifest", "./atlas.css", "./atlas.js", "./dashboard-data.js", "./manifest.webmanifest", "./icons/icon-192.png", "./icons/icon-512.png"];
+/* Timeblock service worker: network first for the app shell, cache as a fallback when offline. */
+const CACHE = "timeblock-v20";
+const SHELL = ["./", "./index.html", "./planner/", "./planner/index.html", "./planner/style.css", "./planner/app.js", "./planner/config.js", "./planner/manifest.webmanifest", "./icons/icon-192.png", "./icons/icon-512.png"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -13,6 +13,6 @@ self.addEventListener("fetch", (e) => {
   if (e.request.method !== "GET" || url.origin !== self.location.origin) return;
   e.respondWith(
     fetch(e.request).then((r) => { const copy = r.clone(); caches.open(CACHE).then((c) => c.put(e.request, copy)); return r; })
-      .catch(() => caches.match(e.request).then((m) => m || caches.match("./index.html")))
+      .catch(() => caches.match(e.request).then((m) => m || caches.match("./planner/index.html")))
   );
 });
