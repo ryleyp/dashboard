@@ -115,7 +115,6 @@
           <button type="button" data-view="cal" aria-pressed="true">Week</button>
           <button type="button" data-view="month" aria-pressed="false">Month</button>
         </span>
-        <a class="btn btn-ghost hide-embed" href="../">Dashboard</a>
         <button class="btn btn-ghost" id="refreshBtn" aria-label="Refresh"><span class="ico"><svg class="i" aria-hidden="true"><use href="#i-refresh-cw"/></svg></span><span class="lbl">Refresh</span></button>
         <button class="btn btn-ghost" id="settingsBtn" aria-label="Settings"><span class="ico"><svg class="i" aria-hidden="true"><use href="#i-settings"/></svg></span><span class="lbl">Settings</span></button>
       </div>
@@ -154,7 +153,7 @@
     <section class="step">
       <h2>2. Google Calendar</h2>
       <div id="gNeedsClient">
-        <p>This uses the same Google Cloud client ID as the dashboard. If you set Google up there, it's filled in already; otherwise follow the <a href="https://github.com/ryleyp/dashboard#2-google-calendar-the-schedule-celebrations-and-cross-device-sync" target="_blank" rel="noopener">README steps</a>.</p>
+        <p>Paste the client ID from your Google Cloud project. If you set it up for the old dashboard on this device, it's filled in already; otherwise follow the <a href="https://github.com/ryleyp/dashboard#google-calendar" target="_blank" rel="noopener">README steps</a>.</p>
         <form id="gClientForm" class="row" autocomplete="off">
           <input id="gClientInput" type="text" placeholder="1234-abc.apps.googleusercontent.com" aria-label="Google OAuth client ID">
           <button class="btn" type="submit">Save</button>
@@ -207,7 +206,6 @@
       <h3>Connections</h3>
       <div class="row wrap">
         <button type="button" class="btn" id="gConnect">Connect Google</button>
-        <a class="btn hide-embed" href="../">Open dashboard</a>
         <button type="button" class="btn" id="editKeys">Change keys</button>
         <button type="button" class="btn btn-danger" id="signOut">Forget everything on this device</button>
       </div>

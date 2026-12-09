@@ -478,7 +478,6 @@ input::placeholder { color: var(--muted); }
 }
 @media (max-width: 600px) {
   .topbar .nav:last-child { gap: 0; }
-  .topbar a.btn.hide-embed { display: none; }
   .topbar .lbl { display: none; }
   .topbar h1 { font-size: 16px; }
   .nav { flex-wrap: nowrap; }
@@ -624,7 +623,6 @@ html.ipad { --bar: 24px; }
   html.ipad .top3 li { min-height: 36px; padding: 4px 12px; }
   html.ipad .tasks { max-height: none; }
   html.ipad .topbar h1 { font-size: 18px; }
-  html.ipad .topbar a.btn.hide-embed { display: none; }
   html.ipad .topbar .lbl { display: none; }
   html.ipad .nav { flex-wrap: nowrap; }
   /* Month view here is the month alone, stretched to fill; tap a day to open its week */

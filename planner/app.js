@@ -16,7 +16,7 @@ const K = {
   top3: (d) => "tb.top3." + d, skip: "tb.setupSkipped",
   mirrorAll: "tb.mirrorAll", mirrored: "tb.mirroredIds", dumpProj: "tb.dumpProject", dumpWhen: "tb.dumpWhen",
 };
-// Embedded in a Notion page (or any iframe), or opened with ?embed: hide the dashboard link and tighten spacing.
+// Embedded in a Notion page (or any iframe), or opened with ?embed: tighten spacing.
 const EMBED = (() => { try { return window.top !== window.self || new URLSearchParams(location.search).has("embed"); } catch { return true; } })();
 if (EMBED) document.documentElement.classList.add("embed");
 // iPad layout: the whole week plus the month on one screen, sized for touch. It turns itself on the first time the
@@ -25,8 +25,8 @@ const looksLikeIpad = () => /iPad/.test(navigator.userAgent) || (/Macintosh/.tes
 let IPAD = !EMBED && (LS.get("tb.layout", null) ?? (looksLikeIpad() ? "ipad" : "auto")) === "ipad";
 document.documentElement.classList.toggle("ipad", IPAD);
 const CFG = window.TIMEBLOCK_CONFIG || {};
-// The Dungeon dashboard (one folder up, same origin) already keeps the Todoist token
-// and Google client ID in "atlas.keys". Reuse them so nothing has to be entered twice.
+// The old dashboard on this site kept the Todoist token and Google client ID in "atlas.keys".
+// Keep reading them so a device that set them up there needs nothing entered again.
 const ATLAS = LS.get("atlas.keys", {}) || {};
 // calendar.app.created lets the planner make its own "dashboard" calendar (and nothing else new).
 const GOOGLE_SCOPES = "https://www.googleapis.com/auth/calendar.readonly https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/calendar.app.created";
