@@ -16,10 +16,23 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,600;0,9..144,700;1,9..144,600&family=Nunito:wght@400;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500&family=Geist:wght@400;500&family=Geist+Mono:wght@400;500&display=swap">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<svg class="sprite" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <!-- lucide-static 0.468.0, ISC license -->
+  <symbol id="i-chevron-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+  <symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+  <symbol id="i-refresh-cw" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-star" viewBox="0 0 24 24"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="i-calendar-days" viewBox="0 0 24 24"><path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/><path d="M8 14h.01"/><path d="M12 14h.01"/><path d="M16 14h.01"/><path d="M8 18h.01"/><path d="M12 18h.01"/><path d="M16 18h.01"/></symbol>
+  <symbol id="i-calendar" viewBox="0 0 24 24"><path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/></symbol>
+  <symbol id="i-list-checks" viewBox="0 0 24 24"><path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/><path d="M13 6h8"/><path d="M13 12h8"/><path d="M13 18h8"/></symbol>
+  <symbol id="i-grip-vertical" viewBox="0 0 24 24"><circle cx="9" cy="12" r="1"/><circle cx="9" cy="5" r="1"/><circle cx="9" cy="19" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="15" cy="5" r="1"/><circle cx="15" cy="19" r="1"/></symbol>
+</svg>
 <div class="app" id="app">
   <aside class="side" id="side">
     <section class="clock" aria-label="Current time">
@@ -33,15 +46,15 @@
     <section class="card mini" aria-label="Month at a glance">
       <header class="card-h">
         <h2 id="miniLabel">Month</h2>
-        <span class="nav"><button class="btn btn-ghost icon small" id="miniPrev" aria-label="Previous month">‹</button><button class="btn btn-ghost icon small" id="miniNext" aria-label="Next month">›</button></span>
+        <span class="nav"><button class="btn btn-ghost icon" id="miniPrev" aria-label="Previous month"><svg class="i" aria-hidden="true"><use href="#i-chevron-left"/></svg></button><button class="btn btn-ghost icon" id="miniNext" aria-label="Next month"><svg class="i" aria-hidden="true"><use href="#i-chevron-right"/></svg></button></span>
       </header>
       <div class="mgrid mini-grid" id="miniGrid"></div>
     </section>
 
     <section class="card" id="top3Card">
-      <header class="card-h"><h2>Today's non-negotiables</h2><span class="pill" id="top3Count">0 / 3</span></header>
+      <header class="card-h"><h2>Today's non-negotiables</h2><span class="count" id="top3Count">0 / 3</span></header>
       <ol class="top3" id="top3List"></ol>
-      <p class="hint" id="top3Hint">Tap the star on any task to make it one of today's three.</p>
+      <p class="hint" id="top3Hint">Star any task to make it one of today's three.</p>
     </section>
 
     <section class="card" id="dumpCard">
@@ -64,25 +77,25 @@
     </section>
 
     <section class="card" id="todayCard">
-      <header class="card-h"><h2>Today's tasks</h2><span class="pill" id="todayCount">0</span></header>
+      <header class="card-h"><h2>Today's tasks</h2><span class="count" id="todayCount">0</span></header>
       <div class="prog" id="todayProg" role="progressbar" aria-label="Today's tasks done" aria-valuemin="0" aria-valuemax="100" hidden><i></i></div>
-      <p class="cheer" id="todayCheer" hidden>✿ All done for today. Nice work!</p>
+      <p class="cheer" id="todayCheer" hidden>All done for today</p>
       <ul class="tasks" id="todayList"></ul>
     </section>
 
     <section class="card" id="meetCard">
-      <header class="card-h"><h2>Meetings</h2><span class="pill" id="meetCount">0</span></header>
+      <header class="card-h"><h2>Meetings</h2><span class="count" id="meetCount">0</span></header>
       <ul class="tasks meets" id="meetList"></ul>
     </section>
 
     <section class="card card-warn" id="overdueCard">
-      <header class="card-h"><h2>Overdue</h2><span class="pill pill-warn" id="overdueCount">0</span></header>
+      <header class="card-h"><h2>Overdue</h2><span class="count count-warn" id="overdueCount">0</span></header>
       <p class="hint">Drag onto the calendar to reschedule, or move it to today.</p>
       <ul class="tasks" id="overdueList"></ul>
     </section>
 
     <section class="card" id="planCard">
-      <header class="card-h"><h2>Plan your week</h2><span class="pill" id="undatedCount">0</span></header>
+      <header class="card-h"><h2>Plan your week</h2><span class="count" id="undatedCount">0</span></header>
       <p class="hint">No date yet. Drag onto a day or a time slot, or tap to pick one.</p>
       <ul class="tasks" id="undatedList"></ul>
     </section>
@@ -91,9 +104,9 @@
   <main class="main">
     <header class="topbar">
       <div class="nav">
-        <button class="btn btn-ghost icon" id="prevWeek" aria-label="Previous week">‹</button>
+        <button class="btn btn-ghost icon" id="prevWeek" aria-label="Previous week"><svg class="i" aria-hidden="true"><use href="#i-chevron-left"/></svg></button>
         <button class="btn btn-ghost" id="thisWeek">Today</button>
-        <button class="btn btn-ghost icon" id="nextWeek" aria-label="Next week">›</button>
+        <button class="btn btn-ghost icon" id="nextWeek" aria-label="Next week"><svg class="i" aria-hidden="true"><use href="#i-chevron-right"/></svg></button>
         <h1 id="weekLabel">This week</h1>
       </div>
       <div class="nav">
@@ -103,8 +116,8 @@
           <button type="button" data-view="month" aria-pressed="false">Month</button>
         </span>
         <a class="btn btn-ghost hide-embed" href="../">Dashboard</a>
-        <button class="btn btn-ghost" id="refreshBtn" aria-label="Refresh"><span class="ico" aria-hidden="true">↻</span><span class="lbl">Refresh</span></button>
-        <button class="btn btn-ghost" id="settingsBtn" aria-label="Settings"><span class="ico" aria-hidden="true">⚙</span><span class="lbl">Settings</span></button>
+        <button class="btn btn-ghost" id="refreshBtn" aria-label="Refresh"><span class="ico"><svg class="i" aria-hidden="true"><use href="#i-refresh-cw"/></svg></span><span class="lbl">Refresh</span></button>
+        <button class="btn btn-ghost" id="settingsBtn" aria-label="Settings"><span class="ico"><svg class="i" aria-hidden="true"><use href="#i-settings"/></svg></span><span class="lbl">Settings</span></button>
       </div>
     </header>
     <div class="legend" id="legend" hidden></div>
@@ -161,24 +174,29 @@
 
     <section>
       <h3>Calendars to show</h3>
+      <p class="hint">Each calendar keeps one color on the week. Dashed outlines are Todoist time blocks.</p>
       <div id="calList" class="cal-list"><p class="hint">Connect Google Calendar to choose calendars.</p></div>
     </section>
 
-    <section class="hide-embed">
+    <section>
       <h3>Layout</h3>
-      <label>Show the planner as <select id="layoutSel"><option value="auto">Automatic (fits this screen)</option><option value="ipad">iPad</option></select></label>
-      <p class="hint">iPad shows the full week and the month on one screen with bigger touch targets, in portrait or landscape. This choice is saved on this device only.</p>
+      <label>Tasks in calendar <select id="tasksInCalSel"><option value="hidden">Hidden</option><option value="count">Count only</option><option value="first3">Show first 3</option></select></label>
+      <p class="hint">To-dos never go in the all-day row. Count only puts “13 tasks” under each date; click it to check tasks off or drag one onto a time slot. Show first 3 adds a row of tasks under the all-day events.</p>
+      <div class="hide-embed">
+        <label>Show the planner as <select id="layoutSel"><option value="auto">Automatic (fits this screen)</option><option value="ipad">iPad</option></select></label>
+        <p class="hint">iPad shows the full week and the month on one screen with bigger touch targets, in portrait or landscape. This choice is saved on this device only.</p>
+      </div>
     </section>
 
     <section>
       <h3>Time blocks</h3>
       <label class="check"><input type="checkbox" id="mirrorToggle"> Also put each time block on Google Calendar</label>
-      <p class="hint">Blocks and ✓ marks go on a separate Google calendar named <b>dashboard</b>, so you can hide them from your everyday calendar view. The planner creates it the first time (or uses one you already have with that name).</p>
-      <p class="hint">Blocked tasks get a time and length in Todoist. With this on, a matching busy event is added and stays in sync both ways: move or resize the task here or in Todoist and the event follows, complete it and the event gets a ✓, unschedule or delete it and the event is removed.</p>
+      <p class="hint">Blocks and check marks go on a separate Google calendar named <b>dashboard</b>, so you can hide them from your everyday calendar view. The planner creates it the first time (or uses one you already have with that name).</p>
+      <p class="hint">Blocked tasks get a time and length in Todoist. With this on, a matching busy event is added and stays in sync both ways: move or resize the task here or in Todoist and the event follows, complete it and the event gets a check mark, unschedule or delete it and the event is removed.</p>
       <label class="check"><input type="checkbox" id="mirrorAllToggle"> Also add tasks I give a time in Todoist itself</label>
       <p class="hint">Off: only blocks you make in Timeblock go on Google Calendar. On: every Todoist task with a time this week gets an event too.</p>
       <label class="check"><input type="checkbox" id="logDoneToggle"> Mark finished tasks on the calendar</label>
-      <p class="hint">When a task with no time block is checked off (by you, in Todoist, or by an automation), a 5-minute ✓ mark is added starting at that moment, in the planner and on Google Calendar. Tasks checked off together share one mark that lists them. It doesn't show you as busy. Tasks that already have a time block keep it and get a ✓.</p>
+      <p class="hint">When a task with no time block is checked off (by you, in Todoist, or by an automation), a 5-minute check mark is added starting at that moment, in the planner and on Google Calendar. Tasks checked off together share one mark that lists them. It doesn't show you as busy. Tasks that already have a time block keep it and get a check mark.</p>
       <div class="row">
         <label>Day starts <select id="hStart"></select></label>
         <label>Day ends <select id="hEnd"></select></label>
@@ -193,16 +211,16 @@
         <button type="button" class="btn" id="editKeys">Change keys</button>
         <button type="button" class="btn btn-danger" id="signOut">Forget everything on this device</button>
       </div>
-      <p class="hint hide-touch">Shortcuts: <b>N</b> new task, <b>T</b> today, <b>M</b> month, <b>R</b> refresh, <b>←</b> <b>→</b> change week.</p>
+      <p class="hint hide-touch">Shortcuts: <kbd>N</kbd> new task, <kbd>T</kbd> today, <kbd>M</kbd> month, <kbd>R</kbd> refresh, <kbd>←</kbd> <kbd>→</kbd> change week.</p>
       <p class="hint" id="signOutHint">Removes your Todoist token, Google sign-in and preferences from this browser. Nothing in Todoist or Google changes.</p>
     </section>
   </form>
 </dialog>
 
 <nav class="mtabs" aria-label="Switch view">
-  <button type="button" data-view="cal" aria-pressed="true"><span aria-hidden="true">▦</span>Calendar</button>
-  <button type="button" data-view="month" aria-pressed="false"><span aria-hidden="true">❏</span>Month</button>
-  <button type="button" data-view="tasks" aria-pressed="false"><span aria-hidden="true">✓</span>Tasks <b class="badge" id="tasksBadge" hidden>0</b></button>
+  <button type="button" data-view="cal" aria-pressed="true"><svg class="i" aria-hidden="true"><use href="#i-calendar-days"/></svg>Calendar</button>
+  <button type="button" data-view="month" aria-pressed="false"><svg class="i" aria-hidden="true"><use href="#i-calendar"/></svg>Month</button>
+  <button type="button" data-view="tasks" aria-pressed="false"><svg class="i" aria-hidden="true"><use href="#i-list-checks"/></svg>Tasks <b class="badge" id="tasksBadge" hidden>0</b></button>
 </nav>
 
 <div class="pop" id="pop" hidden></div>

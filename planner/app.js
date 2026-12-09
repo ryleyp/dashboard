@@ -55,6 +55,9 @@ const S = {
   selDay: null,
   mirrorAll: LS.get(K.mirrorAll, false),
   logDone: LS.get("tb.logDone", true),
+  // Open to-dos never go in the all-day lane. The day header shows a count ("count"), the first three sit in their
+  // own strip under the all-day events ("first3"), or neither ("hidden"). Their day still shows them on click.
+  tasksInCal: LS.get("tb.tasksInCal", "count"), alldayOpen: false,
   dashCal: LS.get("tb.dashCal", null), dashErr: false, completedOk: false,
   logSince: LS.get("tb.logSince", null),
   mirrored: new Set(LS.get(K.mirrored, [])),
@@ -82,6 +85,14 @@ function el(tag, props, ...kids) {
   }
   for (const c of kids.flat()) if (c != null && c !== false) n.append(c.nodeType ? c : document.createTextNode(String(c)));
   return n;
+}
+// Icons come from the lucide sprite at the top of index.html, one size and stroke everywhere.
+const SVGNS = "http://www.w3.org/2000/svg";
+function icon(name, cls) {
+  const s = document.createElementNS(SVGNS, "svg");
+  s.setAttribute("class", "i" + (cls ? " " + cls : "")); s.setAttribute("aria-hidden", "true");
+  const u = document.createElementNS(SVGNS, "use"); u.setAttribute("href", "#i-" + name); s.append(u);
+  return s;
 }
 const pad = (n) => String(n).padStart(2, "0");
 const dayKey = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -516,12 +527,13 @@ function taskRow(t, opts = {}) {
   if (w?.timed) meta.push(el("span", { text: `${fmtTime(w.start)} · ${fmtDur(w.mins)}` }));
   else if (opts.showDate && w) meta.push(el("span", { text: parseDay(w.day).toLocaleDateString([], { month: "short", day: "numeric" }) }));
   if (t.due?.is_recurring) meta.push(el("span", { text: "↻ " + t.due.string }));
-  const li = el("li", { class: "task", draggable: "true", "data-id": t.id },
-    el("button", { class: "chk", style: PRIO[t.priority] ? `--prio:${PRIO[t.priority]}` : null, "aria-label": `Complete ${t.content}`, title: "Complete", onclick: (e) => { e.stopPropagation(); completeTask(t); } }),
+  const li = el("li", { class: "task" + (opts.grip ? " has-grip" : ""), draggable: "true", "data-id": t.id },
+    opts.grip ? el("span", { class: "grip", title: "Drag onto a time slot" }, icon("grip-vertical")) : null,
+    el("button", { class: "chk", style: PRIO[t.priority] ? `--prio:${PRIO[t.priority]}` : null, "aria-label": `Complete ${t.content}`, title: "Complete", onclick: (e) => { e.stopPropagation(); if (opts.grip) li.classList.add("done"); completeTask(t); } }),
     el("div", null, el("div", { class: "t-title", text: t.content, onclick: (e) => openTaskPop(t, e.currentTarget) }), meta.length ? el("div", { class: "t-meta" }, meta) : null),
     el("div", { class: "row" },
       opts.today ? el("button", { class: "btn small", text: "Today", title: "Move to today", onclick: () => moveTaskToDay(t, todayKey()) }) : null,
-      el("button", { class: "star" + (starred ? " on" : ""), "aria-label": starred ? "Remove from today's three" : "Make this one of today's three", title: "Today's three", text: starred ? "★" : "☆", onclick: () => toggleTop3(t) })),
+      el("button", { class: "star" + (starred ? " on" : ""), "aria-label": starred ? "Remove from today's three" : "Make this one of today's three", "aria-pressed": starred ? "true" : "false", title: "Today's three", onclick: () => toggleTop3(t) }, icon("star"))),
   );
   wireDrag(li, t);
   return li;
@@ -578,7 +590,7 @@ function renderSide() {
     const done = x.done || S.done.has(x.id) || (!t && S.loaded.todoist);
     ol.append(el("li", { class: done ? "done" : "" },
       el("span", { class: "t-title", text: x.content, onclick: (e) => t && openTaskPop(t, e.currentTarget) }),
-      done ? el("span", { class: "pill", text: "done" }) : el("button", { class: "chk", "aria-label": `Complete ${x.content}`, onclick: () => t && completeTask(t) })));
+      done ? el("span", { class: "count", text: "Done" }) : el("button", { class: "chk", "aria-label": `Complete ${x.content}`, onclick: () => t && completeTask(t) })));
   }
   const doneCount = list.filter((x) => x.done || S.done.has(x.id) || (!S.tasks.some((y) => y.id === x.id) && S.loaded.todoist)).length;
   $("top3Count").textContent = `${doneCount} / ${Math.max(3, list.length)}`;
@@ -676,7 +688,8 @@ const visibleDays = () => (IPAD ? (window.matchMedia("(max-width: 480px)").match
 function layoutLanes(items) {
   items.sort((a, b) => a.s - b.s || b.e - a.e);
   let cluster = [], clusterEnd = -1;
-  const flush = () => { const n = Math.max(...cluster.map((i) => i.lane)) + 1; cluster.forEach((i) => (i.lanes = n)); cluster = []; };
+  let id = 0;
+  const flush = () => { const n = Math.max(...cluster.map((i) => i.lane)) + 1, all = cluster; id++; cluster.forEach((i) => { i.lanes = n; i.cluster = id; i.all = all; }); cluster = []; };
   for (const it of items) {
     if (cluster.length && it.s >= clusterEnd) flush(), (clusterEnd = -1);
     const used = new Set(cluster.filter((c) => c.e > it.s).map((c) => c.lane));
@@ -707,7 +720,10 @@ function renderWeek() {
     el("small", { text: d.toLocaleDateString([], { weekday: "short" }) }), String(d.getDate()))));
 
   // gather items per day
-  const per = Object.fromEntries(days.map((d) => [dayKey(d), { timed: [], allday: [], taskMins: 0, meetMins: 0 }]));
+  const per = Object.fromEntries(days.map((d) => [dayKey(d), { timed: [], tasks: [], taskMins: 0, meetMins: 0 }]));
+  // All-day lane: real all-day events, plus out-of-office and anything a day or longer, drawn once across the days they cover.
+  const spans = [];
+  const dayIdx = (d) => Math.round((startOfDay(d) - ws) / 864e5);
   const blockedIds = new Set();
   for (const t of liveTasks()) {
     const w = taskWhen(t); if (!w) continue;
@@ -716,7 +732,7 @@ function renderWeek() {
       const s = w.start.getHours() * 60 + w.start.getMinutes();
       per[k].timed.push({ kind: "task", t, s, e: Math.min(s + w.mins, 24 * 60), start: w.start, mins: w.mins, pending: !!S.pending[t.id] });
       per[k].taskMins += w.mins; blockedIds.add(String(t.id));
-    } else per[k].allday.push({ kind: "task", t });
+    } else per[k].tasks.push(t);
   }
   const openIds = new Set(S.tasks.map((t) => String(t.id)));
   const doneGroups = {};
@@ -742,10 +758,12 @@ function renderWeek() {
     const color = ev._cal.backgroundColor || "#4073ff";
     const declined = (ev.attendees || []).some((a) => a.self && a.responseStatus === "declined");
     if (ev.start?.date) {
-      let d = parseDay(ev.start.date); const end = parseDay(ev.end?.date || ev.start.date);
-      do { const k = dayKey(d); if (per[k]) per[k].allday.push({ kind: "event", ev, color }); d = addDays(d, 1); } while (d < end);
+      const a = dayIdx(parseDay(ev.start.date)), b = dayIdx(addDays(parseDay(ev.end?.date || ev.start.date), -1));
+      spans.push({ ev, color, a, b: Math.max(a, b), pri: 0 });
     } else if (ev.start?.dateTime) {
       const s0 = new Date(ev.start.dateTime), e0 = new Date(ev.end?.dateTime || ev.start.dateTime);
+      const hrs = (e0 - s0) / 36e5;
+      if (hrs >= 24 || (ev.eventType === "outOfOffice" && hrs >= 8)) { spans.push({ ev, color, a: dayIdx(s0), b: Math.max(dayIdx(s0), dayIdx(new Date(e0 - 1))), pri: 1 }); continue; }
       let d = startOfDay(s0);
       while (d < e0) {
         const k = dayKey(d), next = addDays(d, 1);
@@ -763,20 +781,50 @@ function renderWeek() {
   const week = $("week");
   const prevScroll = week.querySelector(".wk-scroll")?.scrollTop;
   week.style.setProperty("--cols", shown.length); week.style.setProperty("--hour", PX + "px"); week.classList.toggle("tight", PX < 40);
+  const mode = S.tasksInCal;
+  const longDay = (d) => d.toLocaleDateString([], { weekday: "long", month: "short", day: "numeric" });
   const head = el("div", { class: "wk-row wk-head" }, el("div"),
-    shown.map((d) => { const k = dayKey(d), p = per[k];
-      return el("div", { class: "cell" + (k === tk ? " today" : "") },
-        el("div", { class: "dname", text: d.toLocaleDateString([], { weekday: "short" }) }),
-        el("div", { class: "dnum", text: d.getDate() }),
-        el("div", { class: "load", title: "Meetings · blocked task time", text: `${fmtDur(Math.round(p.meetMins))} · ${fmtDur(p.taskMins)}` })); }));
-  const allday = el("div", { class: "wk-row wk-allday" }, el("div", { class: "lbl", text: "all day" }),
-    shown.map((d) => { const k = dayKey(d);
-      const cell = el("div", { class: "cell", "data-day": k },
-        per[k].allday.map((it) => it.kind === "task"
-          ? (() => { const c = el("div", { class: "chip task-chip", style: `--c:${projColor(it.t)}`, draggable: "true", title: it.t.content, onclick: (e) => openTaskPop(it.t, e.currentTarget) },
-              el("button", { class: "chk mini", style: `--prio:${PRIO[it.t.priority] || projColor(it.t)}`, "aria-label": `Complete ${it.t.content}`, title: "Complete", onclick: (e) => { e.stopPropagation(); completeTask(it.t); } }),
-              el("span", { text: it.t.content })); wireDrag(c, it.t); return c; })()
-          : el("div", { class: "chip", style: `--c:${it.color}`, text: it.ev.summary || "(busy)", title: it.ev.summary || "", onclick: (e) => openEventPop(it.ev, e.currentTarget) })));
+    shown.map((d) => { const k = dayKey(d), p = per[k], nt = p.tasks.length;
+      const cell = el("div", { class: "cell" + (k === tk ? " today" : ""), "data-day": k },
+        el("div", { class: "dhead" }, el("span", { class: "dname", text: d.toLocaleDateString([], { weekday: "short" }) }), el("span", { class: "dnum", text: d.getDate() })),
+        mode === "hidden" ? null : nt
+          ? el("button", { type: "button", class: "dtasks", text: `${nt} task${nt === 1 ? "" : "s"}`, "aria-label": `${nt} open task${nt === 1 ? "" : "s"} on ${longDay(d)}`, onclick: (e) => openDayTasksPop(k, e.currentTarget) })
+          : el("span", { class: "dtasks none", text: "No tasks" }),
+        el("div", { class: "load" + (p.meetMins ? "" : " none"), title: "Time in meetings", text: p.meetMins ? `${fmtDur(Math.round(p.meetMins))} meetings` : "No meetings" }),
+        el("div", { class: "load" + (p.taskMins ? "" : " none"), title: "Time blocked for tasks", text: p.taskMins ? `${fmtDur(p.taskMins)} blocked` : "Nothing blocked" }));
+      wireDayDrop(cell, k);
+      return cell; }));
+
+  // All-day lane: one bar per event across the days it covers, packed into rows. More than two rows collapse to
+  // the first row plus "+N more" per day, until expanded.
+  const lo = from, hi = from + n - 1;
+  const bars = spans.filter((b) => b.b >= lo && b.a <= hi).map((b) => ({ ...b, ca: Math.max(b.a, lo) - lo, cb: Math.min(b.b, hi) - lo }))
+    // Your own all-day events claim the top rows first; out-of-office and long timed events fill in after them.
+    .sort((x, y) => x.pri - y.pri || x.ca - y.ca || (y.cb - y.ca) - (x.cb - x.ca) || (x.ev.summary || "").localeCompare(y.ev.summary || ""));
+  const rows = [];
+  for (const b of bars) { let r = 0; while (rows[r]?.some((o) => o.ca <= b.cb && o.cb >= b.ca)) r++; b.row = r; (rows[r] = rows[r] || []).push(b); }
+  const nRows = rows.length, collapse = nRows > 2 && !S.alldayOpen, showRows = collapse ? 2 : Math.max(1, nRows);
+  // Collapsed: row two keeps a bar only where none of its days hides anything; those days get "+N more" instead.
+  if (collapse) {
+    const deep = (i) => bars.some((b) => b.row >= 2 && b.ca <= i && b.cb >= i);
+    for (const b of bars) if (b.row === 1) for (let i = b.ca; i <= b.cb; i++) if (deep(i)) { b.row = 2; break; }
+  }
+  const spanText = (b) => { const s = addDays(ws, b.a), e = addDays(ws, b.b); return b.a === b.b ? longDay(s) : `${s.toLocaleDateString([], { month: "short", day: "numeric" })} to ${e.toLocaleDateString([], { month: "short", day: "numeric" })}`; };
+  const allday = el("div", { class: "wk-row wk-allday", style: `grid-template-rows:repeat(${showRows}, var(--bar))` },
+    el("div", { class: "lbl", style: "grid-row:1/-1" }, el("span", { text: "All day" }),
+      nRows > 2 && S.alldayOpen ? el("button", { type: "button", class: "more", text: "Less", onclick: () => { S.alldayOpen = false; renderWeek(); } }) : null),
+    shown.map((d, i) => { const k = dayKey(d); const cell = el("div", { class: "cell", "data-day": k, style: `grid-column:${i + 2};grid-row:1/-1` }); wireDayDrop(cell, k); return cell; }),
+    bars.filter((b) => b.row < showRows).map((b) => el("button", { type: "button", class: "bar" + (b.a < lo ? " cont-l" : "") + (b.b > hi ? " cont-r" : ""),
+      style: `grid-column:${b.ca + 2}/${b.cb + 3};grid-row:${b.row + 1};--c:${b.color}`, title: `${b.ev.summary || "(busy)"}, ${spanText(b)}`, onclick: (e) => openEventPop(b.ev, e.currentTarget) },
+      el("span", { text: b.ev.summary || "(busy)" }))),
+    collapse ? shown.map((d, i) => { const more = bars.filter((b) => b.row >= 2 && b.ca <= i && b.cb >= i).length;
+      return more ? el("button", { type: "button", class: "more", style: `grid-column:${i + 2};grid-row:2`, text: `+${more} more`, "aria-label": `Show ${more} more all-day event${more === 1 ? "" : "s"}`, onclick: () => { S.alldayOpen = true; renderWeek(); } }) : null; }) : null);
+
+  // Optional: the first three open to-dos of each day, in their own strip under the all-day events.
+  const strip = mode !== "first3" ? null : el("div", { class: "wk-row wk-tasks" }, el("div", { class: "lbl", text: "Tasks" }),
+    shown.map((d) => { const k = dayKey(d), list = [...per[k].tasks].sort(sortTasks);
+      const cell = el("div", { class: "cell", "data-day": k }, list.slice(0, 3).map(taskChip),
+        list.length > 3 ? el("button", { type: "button", class: "more", text: `+${list.length - 3} more`, onclick: (e) => openDayTasksPop(k, e.currentTarget) }) : null);
       wireDayDrop(cell, k);
       return cell; }));
 
@@ -784,11 +832,14 @@ function renderWeek() {
   const cols = shown.map((d) => {
     const k = dayKey(d);
     const col = el("div", { class: "col" + (k === tk ? " today" : ""), "data-day": k, style: `height:${(H1 - H0) * PX}px` });
+    // Overlaps get two lanes at most, so nothing is narrower than about half the day. The rest wait behind "+N".
+    const overflow = new Map();
     for (const it of layoutLanes(per[k].timed)) {
+      if (it.lane >= 2) { (overflow.get(it.cluster) || overflow.set(it.cluster, { items: it.all, first: it }).get(it.cluster)); continue; }
       const s = Math.max(it.s, H0 * 60), e = Math.min(it.e, H1 * 60);
       if (e <= s) continue;
-      const top = ((s - H0 * 60) / 60) * PX, h = Math.max(((e - s) / 60) * PX - 2, PX < 40 ? 12 : 16);
-      const w = 100 / it.lanes;
+      const top = ((s - H0 * 60) / 60) * PX, h = Math.max(((e - s) / 60) * PX - 2, PX < 40 ? 16 : 20);
+      const L = Math.min(it.lanes, 2), w = 100 / L;
       const style = `top:${top}px;height:${h}px;left:calc(${it.lane * w}% + 2px);width:calc(${w}% - 4px)`;
       if (it.kind === "task") {
         const b = el("div", { class: "blk task-blk" + (it.pending ? " pending" : ""), style: `${style};--c:${projColor(it.t)}`, draggable: "true", title: it.t.content, onclick: (ev) => openTaskPop(it.t, ev.currentTarget) },
@@ -798,10 +849,13 @@ function renderWeek() {
           h > 30 ? el("div", { class: "b-time", text: `${fmtTime(it.start)} · ${fmtDur(it.mins)}` }) : null);
         wireDrag(b, it.t); wireResize(b, it); col.append(b);
       } else if (it.kind === "done" && it.list?.length > 1) {
-        col.append(el("div", { class: "blk task-blk done logged", style: `${style};--c:var(--accent)`, title: it.list.map((x) => "✓ " + x.content).join("\n"), onclick: (ev) => openDonePop(it, ev.currentTarget) },
-          el("div", { class: "b-title" }, el("span", { text: `✓ ${it.list.length} done` }))));
+        col.append(el("div", { class: "blk mark", style, title: it.list.map((x) => x.content + " (done)").join("\n"), onclick: (ev) => openDonePop(it, ev.currentTarget) },
+          el("div", { class: "b-title" }, icon("check"), el("span", { text: `${it.list.length} done` }))));
+      } else if (it.kind === "done" && completedWhen(it.t)?.logged) {
+        col.append(el("div", { class: "blk mark", style, title: `${it.t.content} (done)`, onclick: (ev) => openDonePop({ ...it, list: [it.t] }, ev.currentTarget) },
+          el("div", { class: "b-title" }, icon("check"), el("span", { text: it.t.content }))));
       } else if (it.kind === "done") {
-        col.append(el("div", { class: "blk task-blk done" + (completedWhen(it.t)?.logged ? " logged" : ""), style: `${style};--c:${projColor(it.t)}`, title: `${it.t.content} (done)` },
+        col.append(el("div", { class: "blk task-blk done", style: `${style};--c:${projColor(it.t)}`, title: `${it.t.content} (done)` },
           el("div", { class: "b-title" },
             el("button", { class: "chk mini on", "aria-label": `Reopen ${it.t.content}`, title: "Mark not done", onclick: (ev) => { ev.stopPropagation(); reopenTask(it.t); } }),
             el("span", { text: it.t.content })),
@@ -811,6 +865,14 @@ function renderWeek() {
         col.append(el("div", { class: "blk" + (it.declined ? " declined" : ""), style: `${style};--c:${it.color}`, title: it.ev.summary || "", onclick: (ev) => openEventPop(it.ev, ev.currentTarget) },
           el("div", { class: "b-title", text: it.ev.summary || "(busy)" }), h > 30 ? el("div", { class: "b-time", text: fmtTime(st) }) : null));
       }
+    }
+    for (const { items, first } of overflow.values()) {
+      const hidden = items.filter((x) => x.lane >= 2).length;
+      // Sits at the bottom right of the overlapping stretch, clear of the titles at the top.
+      const end = Math.min(Math.max(...items.map((x) => x.e)), H1 * 60), st = Math.max(Math.min(...items.map((x) => x.s)), H0 * 60);
+      if (end <= st) continue;
+      const top = Math.max(((st - H0 * 60) / 60) * PX, ((end - H0 * 60) / 60) * PX - 22);
+      col.append(el("button", { type: "button", class: "lanemore", style: `top:${top}px`, text: `+${hidden}`, title: `${hidden} more at this time`, "aria-label": `${hidden} more at this time`, onclick: (ev) => { ev.stopPropagation(); openOverflowPop(items, ev.currentTarget); } }));
     }
     if (k === tk) {
       const now = new Date(), m = now.getHours() * 60 + now.getMinutes();
@@ -822,12 +884,44 @@ function renderWeek() {
   });
   const body = el("div", { class: "wk-row wk-body" }, hours, cols);
   const scroll = el("div", { class: "wk-scroll" }, body);
-  week.replaceChildren(head, allday, scroll);
+  week.replaceChildren(head, allday, ...(strip ? [strip] : []), scroll);
   // On a computer the whole day is squeezed to fit the space, so there is nothing to scroll.
   const want = fitHours() ? Math.max(18, Math.min(52, Math.floor((scroll.clientHeight / (H1 - H0)) * 10) / 10)) : 52;
   if (scroll.clientHeight > 0 && Math.abs(want - S.px) > 0.4 && !renderWeek._fit) { S.px = want; renderWeek._fit = true; renderWeek(); renderWeek._fit = false; return; }
   if (prevScroll != null && S.scrolled) scroll.scrollTop = prevScroll;
   else { const target = Math.max(0, (Math.min(new Date().getHours(), 17) - 1 - H0)) * PX; scroll.scrollTop = target; S.scrolled = true; }
+}
+
+// A compact to-do for the optional "first three" strip under the all-day events.
+function taskChip(t) {
+  const c = el("div", { class: "chip task-chip", style: `--c:${projColor(t)}`, draggable: "true", title: t.content, onclick: (e) => openTaskPop(t, e.currentTarget) },
+    el("button", { class: "chk mini", style: `--prio:${PRIO[t.priority] || projColor(t)}`, "aria-label": `Complete ${t.content}`, title: "Complete", onclick: (e) => { e.stopPropagation(); completeTask(t); } }),
+    el("span", { text: t.content }));
+  wireDrag(c, t);
+  return c;
+}
+const dayTasks = (k) => liveTasks().filter((t) => { const w = taskWhen(t); return w && !w.timed && w.day === k; }).sort(sortTasks);
+// The day's open to-dos: check them off here, or drag one by its handle onto a time slot.
+function openDayTasksPop(k, anchor) {
+  const list = dayTasks(k), d = parseDay(k);
+  fillPop(
+    el("h3", { text: k === todayKey() ? "Today" : d.toLocaleDateString([], { weekday: "long", month: "short", day: "numeric" }) }),
+    el("div", { class: "meta", text: list.length ? `${list.length} open task${list.length === 1 ? "" : "s"}. Drag one onto a time slot to block it.` : "No open tasks on this day." }),
+    list.length ? el("ul", { class: "tasks" }, list.map((t) => taskRow(t, { grip: true }))) : null);
+  placePop(anchor);
+}
+// Everything that overlaps in one cluster, for the "+N" on a busy stretch of a day.
+function openOverflowPop(items, anchor) {
+  const sorted = [...items].sort((a, b) => a.s - b.s || a.lane - b.lane);
+  const hm = (m) => fmtTime(new Date(2000, 0, 1, 0, m));
+  const title = (it) => (it.kind === "event" ? it.ev.summary || "(busy)" : it.list?.length > 1 ? `${it.list.length} done` : it.t.content);
+  fillPop(
+    el("h3", { text: `${sorted.length} at the same time` }),
+    el("div", { class: "meta", text: `${hm(Math.min(...sorted.map((x) => x.s)))} to ${hm(Math.max(...sorted.map((x) => x.e)))}` }),
+    el("ul", { class: "pick" }, sorted.map((it) => el("li", null,
+      el("button", { type: "button", onclick: () => (it.kind === "event" ? openEventPop(it.ev, anchor) : it.kind === "task" ? openTaskPop(it.t, anchor) : openDonePop(it.list ? it : { ...it, list: [it.t] }, anchor)) },
+        el("i", { class: "dot", style: `background:${it.kind === "event" ? it.color : projColor(it.t)}` }), el("span", { text: title(it) }), el("small", { text: `${hm(it.s)} to ${hm(it.e)}` }))))));
+  placePop(anchor);
 }
 
 function render() {
@@ -923,14 +1017,19 @@ function wireDrag(node, t) {
     dragTask = t; node.classList.add("dragging");
     e.dataTransfer.effectAllowed = "move";
     try { e.dataTransfer.setData("text/plain", String(t.id)); } catch {}
+    // Dragging out of a popover: let the calendar under it take the drop.
+    const pop = node.closest(".pop"); if (pop) setTimeout(() => pop.classList.add("ghosted"), 0);
   });
-  node.addEventListener("dragend", () => { node.classList.remove("dragging"); dragTask = null; clearDragMarks(); });
+  node.addEventListener("dragend", (e) => {
+    node.classList.remove("dragging"); dragTask = null; clearDragMarks();
+    const pop = node.closest(".pop"); if (pop) { pop.classList.remove("ghosted"); if (e.dataTransfer.dropEffect !== "none") closePop(); }
+  });
   wireTouchDrag(node, t);
 }
 // Touch screens: press and hold a task for a moment, then slide it onto a time slot (or a day) and let go.
 function wireTouchDrag(node, t) {
   let st = null;
-  const target = (x, y) => { const e = document.elementFromPoint(x, y); return { col: e?.closest(".col[data-day]"), cell: e?.closest(".wk-allday .cell[data-day], .month-grid .mcell[data-day]") }; };
+  const target = (x, y) => { const e = document.elementFromPoint(x, y); return { col: e?.closest(".col[data-day]"), cell: e?.closest(".wk-allday .cell[data-day], .wk-head .cell[data-day], .wk-tasks .cell[data-day], .month-grid .mcell[data-day]") }; };
   const place = (x, y) => { st.chip.style.transform = `translate(${Math.round(x + 12)}px, ${Math.round(y - 44)}px)`; };
   node.addEventListener("touchstart", (e) => {
     if (e.touches.length !== 1 || e.target.closest("button, a, input, select, .rz")) return;
@@ -1095,7 +1194,7 @@ function openSlotPop(k, mins, e) {
 
 function openDonePop(it, anchor) {
   fillPop(
-    el("h3", { text: `${it.list.length} tasks checked off` }),
+    el("h3", { text: it.list.length === 1 ? "Checked off" : `${it.list.length} tasks checked off` }),
     el("div", { class: "meta", text: `${it.start.toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" })}, ${fmtTime(it.start)}` }),
     el("ul", { class: "tasks" }, it.list.map((t) => el("li", { class: "task done" },
       el("button", { class: "chk on", "aria-label": `Reopen ${t.content}`, title: "Mark not done", onclick: () => { closePop(); reopenTask(t); } }),
@@ -1155,9 +1254,10 @@ function openSettings() {
     if (c.id === S.dashCal) continue;
     const id = "cal_" + c.id.replace(/[^a-z0-9]/gi, "_").slice(0, 60);
     const cb = el("input", { type: "checkbox", id, checked: calVisible(c), onchange: () => setCalVisible(c, cb.checked) });
-    list.append(el("label", { class: "check", for: id }, cb, el("i", { class: "dot", style: `background:${c.backgroundColor || "#888"}` }), (c.summaryOverride || c.summary || c.id) + (c.primary ? " (main)" : "")));
+    list.append(el("label", { class: "check", for: id }, cb, el("span", { class: "swatch", style: `--c:${c.backgroundColor || "#888"}`, "aria-hidden": "true" }), (c.summaryOverride || c.summary || c.id) + (c.primary ? " (main)" : "")));
   }
   $("layoutSel").value = IPAD ? "ipad" : "auto";
+  $("tasksInCalSel").value = S.tasksInCal;
   $("mirrorToggle").checked = !!S.mirror;
   $("mirrorAllToggle").checked = !!S.mirrorAll; $("mirrorAllToggle").disabled = !S.mirror;
   $("logDoneToggle").checked = !!S.logDone;
@@ -1175,6 +1275,7 @@ $("layoutSel").addEventListener("change", (e) => {
   IPAD = e.target.value === "ipad"; LS.set("tb.layout", e.target.value);
   document.documentElement.classList.toggle("ipad", IPAD); S.scrolled = false; lastDays = visibleDays(); render();
 });
+$("tasksInCalSel").addEventListener("change", (e) => { S.tasksInCal = e.target.value; LS.set("tb.tasksInCal", S.tasksInCal); renderWeek(); });
 $("logDoneToggle").addEventListener("change", (e) => { S.logDone = e.target.checked; LS.set("tb.logDone", S.logDone); render(); scheduleReconcile(); });
 $("mirrorAllToggle").addEventListener("change", (e) => { S.mirrorAll = e.target.checked; LS.set(K.mirrorAll, S.mirrorAll); scheduleReconcile(); });
 $("hStart").addEventListener("change", (e) => { S.hours.start = +e.target.value; LS.set(K.hours, S.hours); S.scrolled = false; render(); });
