@@ -131,7 +131,7 @@ Then open `http://localhost:8080/`. Remember to add that origin to your Google O
 - `atlas.css` is the styling: a dark dungeon theme by default, with a lighter surface theme when your device prefers light mode.
 - `atlas.js` holds UI logic and API calls.
 - `dashboard-data.js` handles settings exports, completion-history pagination, and XP ledger accounting.
-- `planner/` is the week planner (`index.html`, `style.css`, `app.js`, `config.js`, `manifest.webmanifest`).
+- `planner/` is the week planner (`index.html`, `style.css`, `app.js`, `config.js`, `manifest.webmanifest`). `planner/logic.js` holds the planner's date math, block layout, resizing and ✓ mark grouping, kept free of the page so it can be tested.
 - `manifest.webmanifest` and `sw.js` make it installable as a home-screen app.
 - `icons/` holds the app icons.
 
@@ -143,7 +143,9 @@ No build step or package installation is required. With Node.js 22 or later:
 node --check atlas.js
 node --check dashboard-data.js
 node --check sw.js
+node --check planner/app.js
+node --check planner/logic.js
 node --test tests/*.test.js
 ```
 
-The tests cover external completion credit, duplicate history, recurring tasks, priority mapping, legacy migration, device-ledger merges, pagination, failed requests, and secret exclusion. Pull requests run these checks in GitHub Actions. Browser checks should exercise both themes, desktop/mobile widths, settings downloads, and scrolling/expanding long quest lists. Completion-history behavior follows the [Todoist API documentation](https://developer.todoist.com/api/v1/#tag/Tasks/operation/get_completed_tasks_by_completion_date_api_v1_tasks_completed_by_completion_date_get).
+The tests cover external completion credit, duplicate history, recurring tasks, priority mapping, legacy migration, device-ledger merges, pagination, failed requests, and secret exclusion. The planner tests cover Monday week starts, task lengths, due dates, overlapping blocks, grouped ✓ marks, 15-minute resizing, time slot snapping and link safety. Pull requests run these checks in GitHub Actions in two time zones. Each deploy gives the offline cache a new name automatically, so there is no version number to bump by hand. Browser checks should exercise both themes, desktop/mobile widths, settings downloads, and scrolling/expanding long quest lists. Completion-history behavior follows the [Todoist API documentation](https://developer.todoist.com/api/v1/#tag/Tasks/operation/get_completed_tasks_by_completion_date_api_v1_tasks_completed_by_completion_date_get).

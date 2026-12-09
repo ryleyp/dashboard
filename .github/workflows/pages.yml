@@ -25,6 +25,9 @@ jobs:
       - uses: actions/configure-pages@v5
         with:
           enablement: true
+      # Give the offline cache a new name on every deploy, so phones and tablets always pick up the latest version.
+      - name: Stamp the service worker cache version
+        run: sed -i -E "s/const CACHE = \"atlas-[^\"]*\"/const CACHE = \"atlas-${GITHUB_SHA::12}\"/" sw.js && grep -n "const CACHE" sw.js
       - uses: actions/upload-pages-artifact@v3
         with:
           path: .

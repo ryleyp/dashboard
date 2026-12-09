@@ -13,5 +13,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: node --check atlas.js && node --check dashboard-data.js && node --check sw.js
-      - run: node --test tests/*.test.js
+      - run: for f in atlas.js dashboard-data.js sw.js planner/app.js planner/logic.js planner/config.js; do node --check "$f"; done
+      # Run in two time zones so day and week math can't quietly depend on UTC.
+      - run: TZ=America/Chicago node --test tests/*.test.js
+      - run: TZ=Asia/Tokyo node --test tests/*.test.js

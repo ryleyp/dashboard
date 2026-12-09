@@ -81,19 +81,21 @@ function el(tag, props, ...kids) {
     else n.setAttribute(k, v === true ? "" : v);
   }
   for (const c of kids.flat()) if (c != null && c !== false) n.append(c.nodeType ? c : document.createTextNode(String(c)));
+  // Anything clickable that isn't already a button or link (task titles, calendar blocks, month days) also works
+  // from the keyboard: Tab reaches it, and Enter or Space opens it.
+  if (props?.onclick && !/^(BUTTON|A|INPUT|SELECT|LABEL)$/.test(n.tagName) && !n.hasAttribute("role")) {
+    n.tabIndex = 0; n.setAttribute("role", "button");
+    n.addEventListener("keydown", (e) => {
+      if (e.target !== n || (e.key !== "Enter" && e.key !== " ")) return;
+      e.preventDefault(); n.click();
+    });
+  }
   return n;
 }
-const pad = (n) => String(n).padStart(2, "0");
-const dayKey = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-const fmtLocal = (d) => `${dayKey(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}:00`;
-const startOfDay = (d) => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; };
-const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
-const mondayOf = (d) => { const x = startOfDay(d); const wd = (x.getDay() + 6) % 7; return addDays(x, -wd); };
-const parseDay = (s) => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
+const L = window.TimeblockLogic;
+const { pad, dayKey, fmtLocal, startOfDay, addDays, mondayOf, parseDay, fmtDur, safeUrl, DONE_MINS, doneBucket } = L;
 const fmtTime = (d) => d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 const fmtHour = (h) => new Date(2000, 0, 1, h).toLocaleTimeString([], { hour: "numeric" });
-const fmtDur = (m) => (m >= 60 ? `${Math.floor(m / 60)}h${m % 60 ? " " + (m % 60) + "m" : ""}` : `${m}m`);
-const safeUrl = (u) => (typeof u === "string" && u.startsWith("https://") ? u : null);
 const weekStart = () => addDays(mondayOf(new Date()), S.weekOffset * 7);
 // The month shown in the mini month and Month view. It follows the visible week (by its Thursday) until you page it yourself.
 const monthStart = () => { const d = S.monthCursor || addDays(weekStart(), 3); return new Date(d.getFullYear(), d.getMonth(), 1); };
@@ -175,26 +177,16 @@ function completedWhen(t) {
   if (S.logDone && t.completed_at) return { timed: true, start: new Date(t.completed_at), mins: DONE_MINS, logged: true };
   return null;
 }
-// A task with no time block still leaves a mark: a short "done" block starting the moment it was checked off.
-const DONE_MINS = 5;
-// Tasks checked off within the same five minutes (an automation clearing a batch, say) share one block.
-const doneBucket = (t) => new Date(Math.floor(new Date(t.completed_at).getTime() / 300000) * 300000).toISOString();
+// A task with no time block still leaves a mark (DONE_MINS long) starting the moment it was checked off, and tasks
+// checked off within the same five minutes share one (see doneBucket in logic.js).
 const completedOn = (t) => (t.completed_at ? dayKey(new Date(t.completed_at)) : "");
 
 // task timing
-function taskDur(t) {
-  const d = t.duration;
-  if (d && typeof d === "object" && d.amount) return d.unit === "day" ? d.amount * 1440 : d.amount;
-  return S.durs[t.id] || 60;
-}
+const taskDur = (t) => L.taskDur(t, S.durs);
 function taskWhen(t) {
   const p = S.pending[t.id];
   if (p) return p.start ? { timed: true, start: new Date(p.start), mins: p.mins } : { timed: false, day: p.day };
-  if (!t.due) return null;
-  const raw = t.due.datetime || t.due.date;
-  if (!raw) return null;
-  if (raw.length > 10) return { timed: true, start: new Date(raw), mins: taskDur(t) };
-  return { timed: false, day: raw };
+  return L.dueWhen(t, S.durs);
 }
 const whenDay = (w) => (w.timed ? dayKey(w.start) : w.day);
 const projColor = (t) => PROJECT_COLORS[S.projects[t.project_id]?.color] || "#808080";
@@ -461,25 +453,9 @@ async function reconcileMirrors() {
     // happened (here, in Todoist, or by an automation). Tasks finished together share one mark that lists them all.
     if (S.logDone && S.completedOk) {
       if (!S.logSince) { S.logSince = new Date().toISOString(); LS.set("tb.logSince", S.logSince); }
-      const groups = new Map();
-      for (const c of S.completed) {
-        if (!c.completed_at || c.completed_at < S.logSince) continue;
-        const raw = c.due?.datetime || c.due?.date; if (raw && raw.length > 10) continue;
-        const at = new Date(c.completed_at); if (at < ws || at >= we) continue;
-        const k = doneBucket(c); (groups.get(k) || groups.set(k, []).get(k)).push(c);
-      }
+      const groups = L.groupDoneMarks(S.completed, { since: S.logSince, from: ws, to: we });
       for (const [k, list] of groups) {
-        list.sort((a, b) => String(a.completed_at).localeCompare(String(b.completed_at)));
-        const ids = list.map((c) => c.id).join(",").slice(0, 900);
-        const start = new Date(list[0].completed_at);
-        const names = list.map((c) => c.content);
-        const body = {
-          summary: list.length === 1 ? "✓ " + names[0] : (`✓ ${list.length} tasks: ` + names.join(", ")).slice(0, 140),
-          description: names.map((n) => "✓ " + n).join("\n") + "\n\nChecked off in Todoist.",
-          start: { dateTime: start.toISOString() }, end: { dateTime: new Date(start.getTime() + DONE_MINS * 60000).toISOString() },
-          extendedProperties: { private: { tbDone: k, tbIds: ids } },
-          reminders: { useDefault: false }, transparency: "transparent",
-        };
+        const body = L.doneMarkBody(k, list), ids = body.extendedProperties.private.tbIds;
         const have = logged.get(k);
         if (!have) ops.push(() => g(dashEvents(), { json: body }));
         else if (have.ev.extendedProperties.private.tbIds !== ids || have.ev.summary !== body.summary) ops.push(() => g(have.path, { method: "PATCH", json: body }));
@@ -673,19 +649,7 @@ const fitHours = () => IPAD || (window.matchMedia("(min-width: 901px) and (min-h
 // iPad held upright or in Split View: calendar on top, to-dos underneath, both on screen at once.
 const isCombo = () => IPAD && isNarrow();
 const visibleDays = () => (IPAD ? (window.matchMedia("(max-width: 480px)").matches ? 3 : 7) : window.matchMedia("(max-width: 600px)").matches ? 1 : isNarrow() ? 3 : 7);
-function layoutLanes(items) {
-  items.sort((a, b) => a.s - b.s || b.e - a.e);
-  let cluster = [], clusterEnd = -1;
-  const flush = () => { const n = Math.max(...cluster.map((i) => i.lane)) + 1; cluster.forEach((i) => (i.lanes = n)); cluster = []; };
-  for (const it of items) {
-    if (cluster.length && it.s >= clusterEnd) flush(), (clusterEnd = -1);
-    const used = new Set(cluster.filter((c) => c.e > it.s).map((c) => c.lane));
-    let lane = 0; while (used.has(lane)) lane++;
-    it.lane = lane; cluster.push(it); clusterEnd = Math.max(clusterEnd, it.e);
-  }
-  if (cluster.length) flush();
-  return items;
-}
+const layoutLanes = L.layoutLanes;
 function renderWeek() {
   const ws = weekStart();
   const days = [...Array(7)].map((_, i) => addDays(ws, i));
@@ -971,7 +935,7 @@ function wireResize(b, it) {
   let y0 = 0, mins = it.mins;
   const maxMins = S.hours.end * 60 - it.s;
   const move = (e) => {
-    mins = Math.max(15, Math.min(maxMins, Math.round((it.mins + ((e.clientY - y0) / S.px) * 60) / 15) * 15));
+    mins = L.resizeMins(it.mins, e.clientY - y0, S.px, maxMins);
     b.style.height = Math.max((mins / 60) * S.px - 2, 12) + "px";
     let lbl = b.querySelector(".b-time"); if (!lbl) { lbl = el("div", { class: "b-time" }); b.append(lbl); }
     lbl.textContent = `${fmtTime(it.start)} · ${fmtDur(mins)}`;
@@ -993,9 +957,7 @@ function wireResize(b, it) {
   b.append(h);
 }
 function slotFromEvent(col, e, floor) {
-  const PX = S.px, r = col.getBoundingClientRect(), q = ((e.clientY - r.top) / PX) * 60 / (floor ? 30 : 15);
-  const mins = S.hours.start * 60 + (floor ? Math.floor(q) * 30 : Math.round(q) * 15);
-  return Math.max(S.hours.start * 60, Math.min(mins, S.hours.end * 60 - 15));
+  return L.slotMinutes(e.clientY - col.getBoundingClientRect().top, S.px, S.hours, floor);
 }
 function wireSlotDrop(col, k) {
   col.addEventListener("dragover", (e) => { if (!dragTask) return; e.preventDefault(); showGhost(col, e.clientY, dragTask); });
@@ -1009,8 +971,12 @@ function wireDayDrop(cell, k) {
 }
 
 // ---------- popovers ----------
+let popReturn = null;
 function placePop(anchor) {
   const pop = $("pop"); pop.hidden = false;
+  // Keyboard users land inside the pop-up, and Escape takes them back to what opened it.
+  popReturn = anchor;
+  if (anchor?.contains?.(document.activeElement) && document.activeElement.matches(":focus-visible")) requestAnimationFrame(() => pop.querySelector("button, select, input, a[href]")?.focus({ preventScroll: true }));
   const r = anchor.getBoundingClientRect(), pw = pop.offsetWidth, ph = pop.offsetHeight;
   let left = r.right + 8; if (left + pw > innerWidth - 16) left = Math.max(16, r.left - pw - 8);
   if (left < 16 || innerWidth < 600) left = Math.max(16, (innerWidth - pw) / 2);
@@ -1018,7 +984,7 @@ function placePop(anchor) {
   pop.style.left = left + "px"; pop.style.top = Math.max(16, top) + "px";
 }
 function fillPop(...kids) { $("pop").replaceChildren(...kids.filter((k) => k != null && k !== false)); }
-function closePop() { $("pop").hidden = true; }
+function closePop() { const p = $("pop"); if (p.hidden) return; p.hidden = true; if (p.contains(document.activeElement) && popReturn?.isConnected) popReturn.focus({ preventScroll: true }); popReturn = null; }
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") { closePop(); return; }
   if (e.metaKey || e.ctrlKey || e.altKey || /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) || $("settings").open || !$("setup").hidden) return;

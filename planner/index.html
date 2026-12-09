@@ -205,11 +205,12 @@
   <button type="button" data-view="tasks" aria-pressed="false"><span aria-hidden="true">✓</span>Tasks <b class="badge" id="tasksBadge" hidden>0</b></button>
 </nav>
 
-<div class="pop" id="pop" hidden></div>
+<div class="pop" id="pop" role="dialog" aria-label="Details" hidden></div>
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
 <script src="config.js"></script>
 <script src="https://accounts.google.com/gsi/client" async defer onload="window.__gsiReady && window.__gsiReady()"></script>
+<script src="logic.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

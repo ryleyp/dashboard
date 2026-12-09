@@ -7,16 +7,18 @@
   --cal: #ecf4f2;           /* calendar background: a soft mist instead of white */
   --cal-line: #dbe8e5;
   --ink: #2f4a52;           /* deep dusty teal, the main text color */
-  --muted: #5d767e;
+  --muted: #4f6870;         /* darkened so small labels pass WCAG AA (4.5:1) on every surface */
   --line: #e4dccd;
   --line-soft: #efe8dc;
   --accent: #82b2c0;        /* dusty blue: buttons, today, focus */
   --accent-ink: #14323b;
-  --now: #e88a6b;           /* the "now" line, a deeper peach */
+  --now: #c85a3a;           /* the "now" line, a deeper peach (3:1 against the calendar) */
+  --badge: #b8502f; --badge-ink: #fff;
+  --focus: #35748a;         /* focus ring: dusty blue is too faint on cream, so it gets the deeper link blue */
   --link: #35748a;
-  --warn: #b0603d;
+  --warn: #9a4f2f;
   --warn-soft: #fbe7dd;
-  --ok: #4f8f8a;
+  --ok: #3d7a75;
   --p-pink: #f6c7b3; --p-butter: #f0e2c3; --p-mint: #dcece9; --p-sky: #c3dedd; --p-peach: #f6c7b3; --p-lilac: #c3dedd;
   --shadow: 0 1px 2px rgba(70, 90, 95, .06), 0 10px 26px rgba(70, 90, 95, .11);
   --f-display: "Fraunces", "Georgia", serif;
@@ -28,7 +30,7 @@
 @media (prefers-color-scheme: dark) {
   :root {
     --bg: #141b2d; --surface: #1b2439; --surface-2: #232e47; --ink: #f2eae0; --muted: #a9b6cc;
-    --line: #34415e; --line-soft: #29344e; --cal: #182136; --cal-line: #273350; --accent: #82b2c0; --accent-ink: #10202e; --now: #f6a98c; --link: #a9d0da;
+    --line: #34415e; --line-soft: #29344e; --cal: #182136; --cal-line: #273350; --accent: #82b2c0; --accent-ink: #10202e; --now: #f6a98c; --badge: #f6a98c; --badge-ink: #10202e; --focus: #82b2c0; --link: #a9d0da;
     --warn: #f6c7b3; --warn-soft: #43332f; --ok: #a9d6d2;
     --p-pink: #5e4337; --p-butter: #574e34; --p-mint: #2a3f58; --p-sky: #2b4a5c; --p-peach: #5e4337; --p-lilac: #2b4a5c;
     --shadow: 0 1px 2px rgba(0,0,0,.3), 0 10px 26px rgba(0,0,0,.35);
@@ -50,7 +52,7 @@ h2 { font-size: 13px; letter-spacing: .04em; text-transform: uppercase; color: v
 h3 { font-size: 15px; margin-bottom: 8px; }
 a { color: var(--link); }
 button, input, select { font: inherit; color: inherit; }
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 
 .btn {
   border: 1px solid var(--line); background: var(--surface); border-radius: 8px;
@@ -62,7 +64,7 @@ a.btn { color: inherit; text-decoration: none; display: inline-block; }
 .btn-accent:hover { background: var(--accent); filter: brightness(1.05); }
 .btn-ghost { background: transparent; border-color: transparent; }
 .btn-ghost:hover { background: var(--surface); border-color: var(--line); }
-.btn-danger { color: var(--now); }
+.btn-danger { color: var(--warn); }
 .btn.icon { font-size: 20px; line-height: 1; padding: 4px 10px; }
 .btn.small { padding: 3px 8px; font-size: 12px; }
 input[type=text], input[type=password], select {
@@ -285,7 +287,7 @@ input[type=text], input[type=password], select {
 
 /* Bottom tabs (phones and tablets only) */
 .mtabs { display: none; }
-.badge { font: 600 10px var(--f-mono); background: var(--now); color: #fff; border-radius: 99px; padding: 1px 6px; margin-left: 2px; }
+.badge { font: 600 10px var(--f-mono); background: var(--badge); color: var(--badge-ink); border-radius: 99px; padding: 1px 6px; margin-left: 2px; }
 
 /* ---------- Tablets and phones ---------- */
 @media (max-width: 900px) {
@@ -381,7 +383,7 @@ input[type=text], input[type=password], select { border-radius: 12px; }
 .ghost { border-radius: 10px; color: var(--link); }
 .meet { border-radius: 10px; border-left-color: color-mix(in srgb, var(--c) 60%, var(--surface)); }
 .mtabs button[aria-pressed="true"] { background: var(--p-pink); }
-.badge { background: var(--now); }
+.badge { background: var(--badge); }
 .toast { border-radius: 99px; background: var(--ink); padding-inline: 18px; }
 .setup h1 { font-style: italic; }
 .flip { background-color: var(--p-butter); }
